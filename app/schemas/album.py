@@ -18,6 +18,7 @@ class AlbumBase(BaseModel):
     clean_name: Optional[str] = None 
     artist: str
     cover_url: Optional[str] = None
+    artist_id: Optional[str] = None
     release_date: Optional[str] = None
     is_canonical: bool = True 
 

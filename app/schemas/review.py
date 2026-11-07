@@ -1,4 +1,4 @@
-from pydantic import BaseModel, Field, ConfigDict, UUID4, field_validator, model_validator
+from pydantic import BaseModel, AliasChoices, Field, ConfigDict, UUID4, field_validator, model_validator
 from typing import List, Optional
 from datetime import datetime, timezone
 
@@ -20,7 +20,8 @@ class AlbumInput(BaseModel):
     id: Optional[str] = None
     name: str
     artist: str
-    cover: Optional[str] = None 
+    cover_url: Optional[str] = Field(None, validation_alias=AliasChoices("cover_url", "cover"))
+    artist_id: Optional[str] = None
 
 class ReviewCreate(BaseModel):
     album: AlbumInput

@@ -18,7 +18,7 @@ class ReviewService:
         spotify_id = album_data.get('id')
         final_album_name = album_data.get('name')
         final_artist_name = album_data.get('artist')
-        final_cover_url = album_data.get('cover')
+        final_cover_url = album_data.get('cover_url')
 
         final_album_id = spotify_id if spotify_id else f"custom:{uuid.uuid4()}"
 

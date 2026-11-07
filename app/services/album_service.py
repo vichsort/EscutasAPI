@@ -47,6 +47,7 @@ class AlbumService:
                     clean_name=clean_album_title(raw_name),
                     artist=", ".join([artist['name'] for artist in item['artists']]),
                     cover_url=cover,
+                    artist_id=item['artists'][0]['id'] if item.get('artists') else None,
                     release_date=item['release_date'],
                     is_canonical=final_canonical_status
                 ))
@@ -89,6 +90,7 @@ class AlbumService:
                     clean_name=album.clean_name,
                     artist=album.artist_name,
                     cover_url=album.cover_url,
+                    artist_id=album.artist_spotify_id,
                     release_date=album.release_date,
                     total_tracks=album.total_tracks,
                     is_canonical=final_canonical_status,
@@ -121,6 +123,7 @@ class AlbumService:
                 clean_name=album.clean_name,
                 artist=album.artist_name,
                 cover_url=album.cover_url,
+                artist_id=album.artist_spotify_id,
                 release_date=album.release_date,
                 total_tracks=album.total_tracks,
                 is_canonical=final_canonical_status,
