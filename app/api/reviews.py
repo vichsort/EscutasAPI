@@ -30,7 +30,8 @@ def get_review_details(review_id):
     """
     Busca review pelo UUID.
     """
-    from flask_jwt_extended import get_jwt_identity
+    from flask_jwt_extended import get_jwt_identity, verify_jwt_in_request
+    verify_jwt_in_request(optional=True)
     current_user_id = get_jwt_identity() 
 
     review = AlbumReview.query.get(review_id)
@@ -39,7 +40,7 @@ def get_review_details(review_id):
     
     # Se for privada e quem tá pedindo não for o dono, bloqueia!
     if review.is_private and str(review.user_id) != str(current_user_id):
-        raise AuthorizationError("Esta review é privada.", 403)
+        raise AuthorizationError("Esta review é privada.")
     
     return success_response(data=ReviewFull.model_validate(review).model_dump())
 
