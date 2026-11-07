@@ -12,8 +12,12 @@ def get_my_profile(current_user):
     """
     Retorna os dados do próprio usuário logado.
     """
+    from app.schemas import UserProfile
+    profile = UserProfile.model_validate(current_user)
+    if current_user.created_at:
+        profile.joined_at = current_user.created_at.isoformat()
     return success_response(
-        data=current_user.to_dict(),
+        data=profile.model_dump(mode='json'),
         message="Perfil recuperado com sucesso."
     )
 

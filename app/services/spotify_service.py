@@ -151,11 +151,23 @@ class SpotifyService:
         )
 
     @staticmethod
-    @cache.memoize(timeout=600)
+    def _load_user(user_id):
+        """Recarrega o usuário pelo id (usado pelos métodos cacheados, que só guardam o id na chave)."""
+        from app.models.user import User
+        return db.session.get(User, user_id)
+
+    @staticmethod
     def get_now_playing(user) -> Optional[CurrentPlaybackResponse]:
         """
         Busca o álbum que está sendo tocado nesse momento pelo usuário.
+        O cache é por id do usuário (nunca pelo objeto, cujo repr colide).
         """
+        return SpotifyService._get_now_playing_cached(str(user.id))
+
+    @staticmethod
+    @cache.memoize(timeout=15)
+    def _get_now_playing_cached(user_id: str) -> Optional[CurrentPlaybackResponse]:
+        user = SpotifyService._load_user(user_id)
         sp = SpotifyService.get_client(user)
 
         try:
@@ -177,7 +189,6 @@ class SpotifyService:
             raise SpotifyAPIError(f"Erro na API do Spotify: {e.msg}")
 
     @staticmethod
-    @cache.memoize(timeout=600)
     def get_suggestions(user, limit=50, threshold=3) -> List[SuggestionResponse]:
         """
         Analisa o histórico recente do usuário para sugerir álbuns que ele tem ouvido com frequência.
@@ -186,6 +197,12 @@ class SpotifyService:
         junto com a razão (quantas faixas do álbum foram ouvidas recentemente).
             OBS. Álbuns de compilação e faixas locais são ignorados.
         """
+        return SpotifyService._get_suggestions_cached(str(user.id), limit, threshold)
+
+    @staticmethod
+    @cache.memoize(timeout=600)
+    def _get_suggestions_cached(user_id: str, limit=50, threshold=3) -> List[SuggestionResponse]:
+        user = SpotifyService._load_user(user_id)
         sp = SpotifyService.get_client(user)
 
         try:
@@ -227,25 +244,34 @@ class SpotifyService:
             raise SpotifyAPIError(f"Não foi possível buscar histórico recente: {e.msg}")
 
     @staticmethod
-    @cache.memoize(timeout=600)
     def get_user_top_artists(user, limit=5, time_range='short_term'):
         """
         Retorna os artistas que o usuário mais ouviu recentemente.
         time_range: 'short_term' (4 semanas), 'medium_term' (6 meses), 'long_term' (anos)
         """
+        return SpotifyService._get_user_top_artists_cached(str(user.id), limit, time_range)
+
+    @staticmethod
+    @cache.memoize(timeout=600)
+    def _get_user_top_artists_cached(user_id: str, limit=5, time_range='short_term'):
+        user = SpotifyService._load_user(user_id)
         sp = SpotifyService.get_client(user)
         results = sp.current_user_top_artists(limit=limit, time_range=time_range)
         return results['items']
 
     @staticmethod
-    @cache.memoize(timeout=172800)
     def get_artist_genres(user, artist_id: str) -> list:
         """
         Busca os gêneros musicais de um artista no Spotify.
         """
         if not artist_id:
             return []
-            
+        return SpotifyService._get_artist_genres_cached(str(user.id), artist_id)
+
+    @staticmethod
+    @cache.memoize(timeout=172800)
+    def _get_artist_genres_cached(user_id: str, artist_id: str) -> list:
+        user = SpotifyService._load_user(user_id)
         sp = SpotifyService.get_client(user)
         try:
             artist_info = sp.artist(artist_id)

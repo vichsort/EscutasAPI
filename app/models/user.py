@@ -107,4 +107,4 @@ class User(db.Model):
         self.token_expires_at = token_info['expires_at']
 
     def __repr__(self):
-        return f'<User {self.display_name}>'
+        return f'<User {self.id}>'
