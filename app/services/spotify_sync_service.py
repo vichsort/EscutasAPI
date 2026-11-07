@@ -1,9 +1,17 @@
 from datetime import datetime, timezone
+from flask import current_app
+from spotipy.exceptions import SpotifyException
 from app.extensions import db
 from app.services.spotify_service import SpotifyService
 from app.models import Artist, Album, AlbumTrack
 from app.utils import is_canonical_album, clean_album_title
 from app.exceptions import SpotifyAPIError, EscutasError
+
+# GET /albums?ids= aceita no máximo 20 IDs por chamada
+ALBUMS_BATCH_SIZE = 20
+# Página do GET /artists/{id}/albums. 10 é aceito tanto no limite antigo (50) quanto
+# nos limites reduzidos do Development Mode de fev/2026.
+ARTIST_ALBUMS_PAGE_LIMIT = 10
 
 class SpotifySyncService:
 
@@ -60,33 +68,7 @@ class SpotifySyncService:
                 sp = SpotifyService.get_client()
 
             data = sp.album(spotify_album_id)
-            raw_name = data['name']
-            artist_spotify_id = data['artists'][0]['id'] if data['artists'] else None
-
-            # Artista precisa existir antes do Album por causa do FK
-            genres = []
-            if artist_spotify_id:
-                artist = SpotifySyncService.sync_artist(artist_spotify_id, sp)
-                if artist and artist.genres:
-                    genres = artist.genres
-
-            if not album:
-                album = Album(spotify_album_id=spotify_album_id)
-                db.session.add(album)
-
-            album.name = raw_name
-            album.clean_name = clean_album_title(raw_name)
-            album.artist_name = ", ".join([a['name'] for a in data['artists']])
-            album.artist_spotify_id = artist_spotify_id
-            album.cover_url = data['images'][0]['url'] if data['images'] else None
-            album.release_date = data['release_date']
-            album.total_tracks = data['total_tracks']
-            album.is_canonical = is_canonical_album(raw_name)
-            album.genres = genres or None
-            album.last_synced_at = datetime.now(timezone.utc)
-
-            db.session.flush()
-            SpotifySyncService._sync_tracks(album, data['tracks'], sp)
+            album = SpotifySyncService._upsert_album(data, sp, album)
 
             return album
 
@@ -98,6 +80,47 @@ class SpotifySyncService:
             db.session.rollback()
             raise SpotifyAPIError(f"Erro ao sincronizar álbum {spotify_album_id}: {str(e)}")
             
+    @staticmethod
+    def _upsert_album(data: dict, sp, album: Album = None) -> Album:
+        """
+        Grava (cria ou atualiza) um Album e suas tracks a partir do objeto completo
+        de álbum do Spotify (o de GET /albums/{id} ou de cada item de GET /albums?ids=).
+        Só faz flush; quem chama decide o commit.
+        """
+        spotify_album_id = data['id']
+        if album is None:
+            album = Album.query.filter_by(spotify_album_id=spotify_album_id).first()
+
+        raw_name = data['name']
+        artist_spotify_id = data['artists'][0]['id'] if data['artists'] else None
+
+        # Artista precisa existir antes do Album por causa do FK
+        genres = []
+        if artist_spotify_id:
+            artist = SpotifySyncService.sync_artist(artist_spotify_id, sp)
+            if artist and artist.genres:
+                genres = artist.genres
+
+        if not album:
+            album = Album(spotify_album_id=spotify_album_id)
+            db.session.add(album)
+
+        album.name = raw_name
+        album.clean_name = clean_album_title(raw_name)
+        album.artist_name = ", ".join([a['name'] for a in data['artists']])
+        album.artist_spotify_id = artist_spotify_id
+        album.cover_url = data['images'][0]['url'] if data['images'] else None
+        album.release_date = data['release_date']
+        album.total_tracks = data['total_tracks']
+        # Single, EP e coletânea não contam para a platina, mesmo com título "limpo"
+        album.is_canonical = is_canonical_album(raw_name) and data.get('album_type', 'album') == 'album'
+        album.genres = genres or None
+        album.last_synced_at = datetime.now(timezone.utc)
+
+        db.session.flush()
+        SpotifySyncService._sync_tracks(album, data['tracks'], sp)
+        return album
+
     @staticmethod
     def _sync_tracks(album: Album, tracks_data: dict, sp) -> None:
         """
@@ -125,30 +148,59 @@ class SpotifySyncService:
     @staticmethod
     def sync_artist_discography(spotify_artist_id: str, sp=None) -> Artist:
         """
-        Sincroniza artista + discografia completa de estúdio.
-        Respeita needs_sync(30 dias) — não vai ao Spotify se estiver fresco.
+        Sincroniza o artista e a discografia de estúdio completa (include_groups=album).
+
+        - Só vai ao Spotify se artist.needs_discography_sync() (TTL de Artist.DISCOGRAPHY_SYNC_DAYS).
+        - Lista os álbuns com artist_albums paginado e busca os detalhes em lote com
+          sp.albums(), de ALBUMS_BATCH_SIZE em ALBUMS_BATCH_SIZE, só para os que
+          faltam no banco ou estão vencidos (Album.needs_sync).
+        - Álbuns do artista no banco que não estão nessa lista (singles, EPs, coletâneas
+          abertos por alguém) deixam de ser canônicos, para não contarem na platina.
+        - Tudo ou nada: o discography_synced_at é gravado no mesmo commit dos álbuns.
+          Se qualquer chamada falhar (inclusive 429/QUOTA_EXCEEDED), faz rollback, não
+          marca nada e o erro sobe; a platina não é calculada sobre discografia incompleta.
         """
         try:
             artist = SpotifySyncService.sync_artist(spotify_artist_id, sp)
 
-            if not artist.needs_sync():
+            if not artist.needs_discography_sync():
+                # Persiste um eventual refresh dos dados do artista feito acima
+                db.session.commit()
                 return artist
 
             if not sp:
                 sp = SpotifyService.get_client()
 
-            results = sp.artist_albums(spotify_artist_id, album_type='album', limit=50)
-            all_albums = results['items']
+            studio_ids = SpotifySyncService._fetch_studio_album_ids(spotify_artist_id, sp)
 
-            while results['next']:
-                results = sp.next(results)
-                all_albums.extend(results['items'])
+            existing = {
+                a.spotify_album_id: a
+                for a in Album.query.filter(Album.spotify_album_id.in_(studio_ids)).all()
+            } if studio_ids else {}
 
-            for item in all_albums:
-                if item.get('album_type') == 'compilation':
-                    continue
-                SpotifySyncService.sync_album(item['id'], sp)
+            to_fetch = []
+            for album_id in studio_ids:
+                album = existing.get(album_id)
+                if album is None or album.needs_sync():
+                    to_fetch.append(album_id)
+                elif album.artist_spotify_id == spotify_artist_id:
+                    # Está na lista de estúdio do Spotify: volta a ser canônico se tinha sido rebaixado
+                    album.is_canonical = is_canonical_album(album.name)
 
+            for i in range(0, len(to_fetch), ALBUMS_BATCH_SIZE):
+                chunk = to_fetch[i:i + ALBUMS_BATCH_SIZE]
+                for data in SpotifySyncService._fetch_albums_batch(chunk, sp):
+                    SpotifySyncService._upsert_album(data, sp, existing.get(data['id']))
+
+            outside = Album.query.filter(
+                Album.artist_spotify_id == spotify_artist_id,
+                Album.is_canonical == True,
+            )
+            if studio_ids:
+                outside = outside.filter(Album.spotify_album_id.notin_(studio_ids))
+            outside.update({Album.is_canonical: False}, synchronize_session='fetch')
+
+            artist.discography_synced_at = datetime.now(timezone.utc)
             db.session.commit()
             return artist
         except EscutasError:
@@ -158,3 +210,38 @@ class SpotifySyncService:
         except Exception as e:
             db.session.rollback()
             raise SpotifyAPIError(f"Erro ao sincronizar discografia {spotify_artist_id}: {str(e)}")
+
+    @staticmethod
+    def _fetch_studio_album_ids(spotify_artist_id: str, sp) -> list:
+        """IDs dos álbuns de estúdio do artista (artist_albums com include_groups=album, todas as páginas)."""
+        results = sp.artist_albums(spotify_artist_id, include_groups='album', limit=ARTIST_ALBUMS_PAGE_LIMIT)
+        ids = []
+        while True:
+            for item in results['items']:
+                if item.get('album_type', 'album') != 'album':
+                    continue
+                if item['id'] not in ids:
+                    ids.append(item['id'])
+            if not results.get('next'):
+                break
+            results = sp.next(results)
+        return ids
+
+    @staticmethod
+    def _fetch_albums_batch(album_ids: list, sp) -> list:
+        """
+        Detalhes de até 20 álbuns numa chamada (GET /albums?ids=).
+        Se o endpoint em lote não estiver disponível para o app (403/404), cai para
+        uma chamada por álbum. 429 não cai aqui: vira SpotifyRateLimitError e sobe.
+        """
+        try:
+            response = sp.albums(album_ids)
+        except SpotifyException as e:
+            if e.http_status not in (403, 404):
+                raise
+            current_app.logger.warning(
+                f"[spotify_sync] GET /albums em lote indisponível ({e.http_status}); "
+                f"buscando {len(album_ids)} álbuns um a um"
+            )
+            return [sp.album(album_id) for album_id in album_ids]
+        return [album for album in response.get('albums', []) if album]

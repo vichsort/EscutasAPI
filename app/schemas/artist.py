@@ -1,4 +1,4 @@
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, UUID4
 from typing import List, Optional
 from datetime import datetime
 
@@ -26,10 +26,16 @@ class PlatinumProgressOutput(BaseModel):
     discography: List[DiscographyItem]
 
 class PlatinumTrophyOutput(BaseModel):
+    """Item de GET /api/users/<id>/platinums (lido pelo PlatinumArtistCard.vue no front)."""
     model_config = ConfigDict(from_attributes=True)
 
-    id: str
+    id: UUID4
     spotify_artist_id: str
     artist_name: str
     artist_image_url: Optional[str] = None
     achieved_at: datetime
+    # Toda linha de UserPlatinum é uma platina conquistada
+    is_platinum: bool = True
+    total_required: int = 0
+    completed_count: int = 0
+    percentage: int = 0

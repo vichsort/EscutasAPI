@@ -83,10 +83,11 @@ class UserService:
             total = total_per_artist.get(aid, 0)
             completed = reviewed_per_artist.get(aid, 0)
             percentage = round((completed / total) * 100) if total > 0 else 100
-            entry = PlatinumTrophyOutput.model_validate(t).model_dump()
-            entry['total_required'] = total
-            entry['completed_count'] = completed
-            entry['percentage'] = percentage
-            data.append(entry)
+            entry = PlatinumTrophyOutput.model_validate(t).model_copy(update={
+                'total_required': total,
+                'completed_count': completed,
+                'percentage': percentage,
+            })
+            data.append(entry.model_dump(mode='json'))
 
         return data
