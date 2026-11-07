@@ -22,7 +22,7 @@ class ExploreService:
             AlbumReview.artist_name,
             AlbumReview.cover_url,
             func.count(AlbumReview.id).label('review_count'),
-            func.avg(AlbumReview.score).label('average_score')
+            func.avg(AlbumReview.average_score).label('average_score')
         ).filter(
             AlbumReview.is_private == False,
             AlbumReview.created_at >= days_ago
@@ -57,7 +57,7 @@ class ExploreService:
             AlbumReview.artist_name,
             AlbumReview.cover_url,
             func.count(AlbumReview.id).label('review_count'),
-            func.avg(AlbumReview.score).label('average_score')
+            func.avg(AlbumReview.average_score).label('average_score')
         ).filter(
             AlbumReview.is_private == False
         ).group_by(
