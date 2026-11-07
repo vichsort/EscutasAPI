@@ -13,6 +13,9 @@ class PaginatedCommentResponse(BaseModel):
     total: int
     page: int
     pages: int
+    per_page: int
+    has_next: bool
+    has_prev: bool
 
 class VoteCreate(BaseModel):
     target_id: UUID4
