@@ -41,7 +41,7 @@ class User(db.Model):
     def blog_post_count(self):
         """Conta quantos posts o usuário escreveu no blog"""
         from app.models.post import BlogPost
-        return db.session.query(BlogPost).filter_by(author_id=self.id).count()
+        return db.session.query(BlogPost).filter_by(user_id=self.id).count()
 
     @property
     def comment_count(self):
