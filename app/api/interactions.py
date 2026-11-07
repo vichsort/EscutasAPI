@@ -1,10 +1,19 @@
 from flask import Blueprint, request
+from flask_jwt_extended import verify_jwt_in_request, get_jwt_identity
 from pydantic import ValidationError
 
 from app.services import InteractionService
 from app.utils import require_auth, success_response, paginated_response
 from app.schemas import CommentCreate, VoteCreate
 from app.exceptions import BusinessRuleError
+
+def _optional_viewer_id():
+    """Id do usuário logado, ou None. Os GETs não exigem login, mas o dono vê o que é privado."""
+    try:
+        verify_jwt_in_request(optional=True)
+    except Exception:
+        return None
+    return get_jwt_identity()
 
 interactions_bp = Blueprint('interactions', __name__, url_prefix='/api/interactions')
 
@@ -36,12 +45,11 @@ def get_comments(target_type, target_id):
     page = request.args.get('page', 1, type=int)
     per_page = request.args.get('per_page', 10, type=int)
     
-    pagination = InteractionService.get_comments(str(target_id), target_type, page, per_page)
-    
-    # Converte os objetos do banco para dicionários para o JSON não quebrar
-    pagination.items = [item.to_dict() for item in pagination.items]
-    
-    return paginated_response(pagination, message="Comentários recuperados com sucesso.")
+    result = InteractionService.get_comments(
+        str(target_id), target_type, page, per_page, viewer_id=_optional_viewer_id()
+    )
+
+    return paginated_response(result.model_dump(), message="Comentários recuperados com sucesso.")
 
 @interactions_bp.route('/comment/<uuid:comment_id>', methods=['DELETE'])
 @require_auth
@@ -66,7 +74,7 @@ def toggle_vote(current_user):
         value=data.value
     )
     
-    counts = InteractionService.get_vote_counts(str(data.target_id), data.target_type)
+    counts = InteractionService.get_vote_counts(str(data.target_id), data.target_type, viewer_id=current_user.id)
     
     return success_response(
         data={"action": action, "counts": counts},
@@ -76,5 +84,5 @@ def toggle_vote(current_user):
 @interactions_bp.route('/<string:target_type>/<uuid:target_id>/votes', methods=['GET'])
 def get_votes(target_type, target_id):
     """Pega o saldo de votos de uma Review, Post ou Comentário."""
-    counts = InteractionService.get_vote_counts(str(target_id), target_type)
+    counts = InteractionService.get_vote_counts(str(target_id), target_type, viewer_id=_optional_viewer_id())
     return success_response(data=counts, message="Contagem de votos recuperada.")
