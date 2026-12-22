@@ -1,10 +1,14 @@
-"""Reviews privadas na busca e no explorar."""
+"""Itens 15 e 16: reviews privadas na busca e no explorar, e renovação que falha no POST de review."""
+from unittest.mock import MagicMock
+
 import pytest
 from flask_jwt_extended import create_access_token
+from spotipy.exceptions import SpotifyException
 
 from app.constants import HALL_OF_FAME_MIN_REVIEWS
 from app.extensions import cache, limiter
 from app.models import User
+from app.services import SpotifyService
 
 
 @pytest.fixture(autouse=True)
@@ -98,3 +102,24 @@ def test_review_escondida_some_do_explorar_na_hora(api, test_db, esconder):
     assert depois["hall"] == []
     assert "Tracie Tester" not in depois["top"]
 
+
+@pytest.mark.parametrize("falha", [
+    {"side_effect": Exception("invalid_grant")},
+    {"return_value": None},
+], ids=["excecao", "resposta_vazia"])
+def test_review_salva_mesmo_se_a_renovacao_falhar(api, user_mock, test_db, spotify, monkeypatch, falha):
+    user_mock.token_expires_at = 1
+    test_db.session.commit()
+    oauth = MagicMock()
+    oauth.refresh_access_token = MagicMock(**falha)
+    monkeypatch.setattr(SpotifyService, "get_oauth_object", lambda redirect_uri=None: oauth)
+    spotify.artist.side_effect = SpotifyException(401, -1, "The access token expired")
+
+    assert _criar(api)["artist_genres"] == []
+    oauth.refresh_access_token.assert_called_once()
+
+    # A lista vazia da falha não ficou no cache
+    user_mock.token_expires_at = 4102444800
+    test_db.session.commit()
+    spotify.artist.side_effect = None
+    assert _criar(api)["artist_genres"] == ["rock"]

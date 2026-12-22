@@ -1,6 +1,6 @@
 from flask import Blueprint, request
 from app.services import WrappedService
-from app.utils import success_response, error_response, require_auth
+from app.utils import success_response, error_response, require_auth, ensure_spotify_token
 from app.exceptions import BusinessRuleError
 from datetime import datetime
 
@@ -8,6 +8,7 @@ wrapped_bp = Blueprint('wrapped', __name__, url_prefix='/api/wrapped')
 
 @wrapped_bp.route('/generate-monthly', methods=['POST'])
 @require_auth
+@ensure_spotify_token
 def generate_monthly_wrapped(current_user):
     """
     Gera o Wrapped mensal do usuário logado: 

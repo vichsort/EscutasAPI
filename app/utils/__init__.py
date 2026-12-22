@@ -1,4 +1,4 @@
-from .decorator_util import require_auth, ensure_spotify_token
+from .decorator_util import require_auth, ensure_spotify_token, try_refresh_spotify_token
 from .response_util import success_response, paginated_response, error_response, handle_exception
 from .text_util import clean_album_title, is_canonical_album, is_track_skippable, generate_unique_slug
 from .user_util import resolve_target_user
@@ -10,6 +10,7 @@ from .wrapped_util import generate_monthly_post_content
 __all__ = [
     'require_auth', 
     'ensure_spotify_token',
+    'try_refresh_spotify_token',
     'success_response', 
     'paginated_response', 
     'error_response', 

@@ -108,7 +108,8 @@ class SpotifyService:
         """
         Retorna cliente Spotify. 
         Se 'user' for None, usa o modo genérico da aplicação (Client Credentials Flow).
-        Se 'user' for fornecido, usa o token dele e renova se necessário.
+        Se 'user' for fornecido, usa o token atual dele. Não renova: quem renova é a rota
+        (decorators de decorator_util).
         """
         # Modo Genérico (Usado pelo BlogService, buscas deslogadas, etc)
         if not user:

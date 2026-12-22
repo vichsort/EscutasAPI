@@ -71,6 +71,7 @@ def test_platinas_vazio(auth_client, user_mock, test_db):
 
 def test_pagina_do_artista_com_cota_estourada_da_503_e_nao_platina(auth_client, user_mock, test_db, mock_spotify):
     """Sync falha no meio: 503 + retry_after, nada marcado, nenhuma medalha concedida."""
+    user_mock.token_expires_at = 4102444800  # 01/01/2100: a rota não tenta renovar
     test_db.session.add(Artist(spotify_artist_id='artist_429', name='Banda 429',
                                last_synced_at=datetime.now(timezone.utc)))
     test_db.session.flush()
