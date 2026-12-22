@@ -1,6 +1,7 @@
 """P3 da API: token vencido na review, token no log, ordem das faixas e playlist incompleta."""
 from datetime import datetime, timedelta
 from unittest.mock import MagicMock
+from uuid import uuid4
 
 import pytest
 from flask_jwt_extended import create_access_token
@@ -47,11 +48,30 @@ def token_ruim(request, user_mock):
     return {"Authorization": f"Bearer {token}"}
 
 
-@pytest.mark.parametrize("privada, status", [(False, 200), (True, 403)], ids=["publica", "privada"])
-def test_token_ruim_le_a_review_como_anonimo(client, gravar, token_ruim, privada, status):
+@pytest.mark.parametrize("privada, status", [(False, 200), (True, 401)], ids=["publica", "privada"])
+def test_token_ruim_so_bloqueia_review_privada(client, gravar, token_ruim, privada, status):
     review = gravar(is_private=privada)
 
     resposta = client.get(f"/api/reviews/{review.id}", headers=token_ruim)
+
+    assert resposta.status_code == status, resposta.get_json()
+    if status == 401:  # o front desloga no 401
+        assert resposta.get_json()["message"] == "Token inválido ou expirado."
+
+
+@pytest.mark.parametrize("quem, privada, status", [
+    (None, False, 200), (None, True, 403),
+    ("outro", False, 200), ("outro", True, 403),
+    ("dono", False, 200), ("dono", True, 200),
+])
+def test_leitura_da_review_sem_token_ou_com_token_valido(client, gravar, user_mock, quem, privada, status):
+    review = gravar(is_private=privada)
+    headers = {}
+    if quem:
+        identidade = user_mock.id if quem == "dono" else uuid4()
+        headers = {"Authorization": f"Bearer {create_access_token(identity=str(identidade))}"}
+
+    resposta = client.get(f"/api/reviews/{review.id}", headers=headers)
 
     assert resposta.status_code == status, resposta.get_json()
 

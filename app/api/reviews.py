@@ -5,7 +5,7 @@ from app.extensions import db, limiter
 from app.models import AlbumReview
 from app.utils.viewer_util import optional_viewer_id
 from app.schemas import ReviewFull, ReviewCreate, ReviewCreate, ReviewUpdate
-from app.exceptions import ResourceNotFoundError, AuthorizationError
+from app.exceptions import ResourceNotFoundError, AuthenticationError, AuthorizationError
 
 reviews_bp = Blueprint('reviews', __name__, url_prefix='/api/reviews')
 
@@ -40,6 +40,9 @@ def get_review_details(review_id):
     
     # Se for privada e quem tá pedindo não for o dono, bloqueia!
     if review.is_private and str(review.user_id) != str(current_user_id):
+        # Token enviado e recusado: 401, para o front encerrar a sessão vencida
+        if not current_user_id and request.headers.get('Authorization'):
+            raise AuthenticationError("Token inválido ou expirado.")
         raise AuthorizationError("Esta review é privada.")
     
     return success_response(data=ReviewFull.model_validate(review).model_dump(mode='json'))
