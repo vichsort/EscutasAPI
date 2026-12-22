@@ -41,7 +41,8 @@ class Config:
 
     # Rate limiting
     RATELIMIT_STORAGE_URI = os.getenv('REDIS_URL', 'memory://')
-    RATELIMIT_DEFAULT = "200 per day; 50 per hour"
+    # Sem limite global: ele derrubava o uso normal do app (429 em qualquer rota).
+    # Rotas sensíveis declaram o próprio limite com @limiter.limit(...)
     RATELIMIT_HEADERS_ENABLED = True
     JWT_ACCESS_TOKEN_EXPIRES = timedelta(days=7)
 

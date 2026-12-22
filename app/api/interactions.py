@@ -2,6 +2,7 @@ from flask import Blueprint, request
 from flask_jwt_extended import verify_jwt_in_request, get_jwt_identity
 from pydantic import ValidationError
 
+from app.extensions import limiter
 from app.services import InteractionService
 from app.utils import require_auth, success_response, paginated_response
 from app.schemas import CommentCreate, VoteCreate
@@ -19,6 +20,7 @@ interactions_bp = Blueprint('interactions', __name__, url_prefix='/api/interacti
 
 @interactions_bp.route('/comment', methods=['POST'])
 @require_auth
+@limiter.limit("30 per minute")
 def create_comment(current_user):
     """Adiciona um comentário a uma Review ou Post."""
     try:
@@ -60,6 +62,7 @@ def delete_comment(current_user, comment_id):
 
 @interactions_bp.route('/vote', methods=['POST'])
 @require_auth
+@limiter.limit("30 per minute")
 def toggle_vote(current_user):
     """Dá Upvote, Downvote ou Remove o voto existente."""
     try:

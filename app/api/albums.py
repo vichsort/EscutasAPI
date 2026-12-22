@@ -1,4 +1,5 @@
 from flask import Blueprint, request
+from app.extensions import limiter
 from app.utils import success_response, require_auth, ensure_spotify_token
 from app.services import AlbumService, CurationService,CustomAlbumService
 from app.exceptions import BusinessRuleError, ResourceNotFoundError
@@ -8,6 +9,7 @@ albums_bp = Blueprint('albums', __name__, url_prefix='/api/albums')
 
 @albums_bp.route('/search', methods=['GET'])
 @require_auth
+@limiter.limit("60 per minute")
 @ensure_spotify_token
 def search_albums(current_user):
     """

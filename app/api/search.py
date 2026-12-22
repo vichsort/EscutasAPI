@@ -1,4 +1,5 @@
 from flask import Blueprint, request
+from app.extensions import limiter
 from app.services import SearchService
 from app.utils import success_response, require_auth
 
@@ -6,6 +7,7 @@ search_bp = Blueprint('search', __name__, url_prefix='/api/search')
 
 @search_bp.route('', methods=['GET'])
 @require_auth
+@limiter.limit("60 per minute")
 def quick_search(current_user):
     """
     Busca rápida e achatada para dropdowns e autocomplete (@).

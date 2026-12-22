@@ -1,4 +1,5 @@
 from flask import Blueprint, request
+from app.extensions import limiter
 from app.utils import success_response, require_auth, ensure_spotify_token
 from app.services import ArtistService
 from app.schemas import PlatinumProgressOutput
@@ -23,6 +24,7 @@ def get_platinum_progress(current_user, artist_id):
 
 @artists_bp.route('/search', methods=['GET'])
 @require_auth
+@limiter.limit("60 per minute")
 @ensure_spotify_token
 def search_artists(current_user):
     """
