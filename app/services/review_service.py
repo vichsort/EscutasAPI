@@ -221,24 +221,32 @@ class ReviewService:
     @staticmethod
     @cache.memoize(timeout=120)
     def _get_reviews_cached(user_id, page, per_page, filters_tuple, request_user_id, version):
-        filters = dict(filters_tuple) if filters_tuple else None
+        filters = dict(filters_tuple) if filters_tuple else {}
 
         query = AlbumReview.query.filter_by(user_id=user_id)
 
         if str(request_user_id) != str(user_id):
             query = query.filter_by(is_private=False)
+        elif filters.get('is_private') is not None:
+            query = query.filter_by(is_private=filters['is_private'])
 
-        if filters:
-            if filters.get('tier'):
-                query = query.filter(AlbumReview.tier == filters['tier'])
-            if filters.get('search'):
-                term = f"%{filters['search']}%"
-                query = query.filter(
-                    (AlbumReview.album_name.ilike(term)) |
-                    (AlbumReview.artist_name.ilike(term))
-                )
+        if filters.get('tier'):
+            query = query.filter(AlbumReview.tier == filters['tier'])
+        if filters.get('search'):
+            term = f"%{filters['search']}%"
+            query = query.filter(
+                (AlbumReview.album_name.ilike(term)) |
+                (AlbumReview.artist_name.ilike(term))
+            )
 
-        pagination = query.order_by(AlbumReview.created_at.desc())\
+        sort_column = {
+            'created_at': AlbumReview.created_at,
+            'average_score': AlbumReview.average_score,
+        }[filters.get('sort_by', 'created_at')]
+        sort = sort_column.asc() if filters.get('sort_order') == 'asc' else sort_column.desc()
+
+        # Desempate até o id, para a paginação não repetir nem pular item
+        pagination = query.order_by(sort, AlbumReview.created_at.desc(), AlbumReview.id)\
             .paginate(page=page, per_page=per_page, error_out=False)
 
         return {
