@@ -15,7 +15,7 @@ Tudo é integrado na branch `integracao/correcoes` de cada repositório, ainda s
 | Onda | Itens | Situação |
 |---|---|---|
 | 1 | 9 | feita |
-| 2 | 11 a 17 e a parte de blog do 23 | em andamento |
+| 2 | 11 a 17 e a parte de blog do 23 | feita |
 | 3 | Frente B, com 3, 5, 6 e 8 | |
 | 4 | 18 a 22 e o restante do 23 | |
 | 5 | 4, 10 e P3 | |
@@ -31,7 +31,7 @@ Tudo é integrado na branch `integracao/correcoes` de cada repositório, ainda s
   TEST_DATABASE_URL=postgresql://postgres:t@localhost:55432/escutas_test python -m pytest -q
   docker stop escutas-test-pg
   ```
-- **Estado da integração antes da onda 2:** 249 testes passam e 56 falham. Todas as falhas são de `Escutasapi/tests/contract/` e correspondem aos itens abaixo.
+- **Estado da integração depois da onda 2:** 300 testes passam e 42 falham. Todas as falhas são de `Escutasapi/tests/contract/` e correspondem aos itens abaixo.
 - **Estado entre testes:** o cache e os limites de requisição persistem entre testes do mesmo processo. Use `cache.clear()` e `limiter.enabled = False` quando atrapalharem.
 - **Front:** não tem testes; valide com `npx vite build` em `Escutas/`.
 - **Bugs:** primeiro o teste que falha, depois a correção. Não altere teste de contrato para fazê-lo passar.
@@ -119,50 +119,14 @@ Quebrado nos dois lados:
 - **Onde:** `Escutas/src/composables/useMentionSuggestion.js` (`items`) e `Escutas/src/stores/search_store.js` (`performQuickSearch`).
 - **Causa:** a menção `@` do blog chama `/api/search` a cada letra digitada (a partir da 2ª), sem debounce, e a rota agora aceita 60 requisições por minuto por usuário. Ao passar do limite, o `catch` devolve `[]` e a lista aparece vazia, como se não houvesse resultado. Nenhum ponto de `Escutas/src` trata o status 429.
 - **Correção sugerida:** debounce de 300 ms na menção, como em `Escutas/src/composables/useLibrary.js`, descartando respostas de buscas antigas; e tratar o 429 num ponto só (interceptor do cliente HTTP), mostrando a `message` que a API já devolve ("Você está indo rápido demais!"). Vale para todas as rotas limitadas: login, buscas, reviews, comentários e votos.
+- **Também:** um título curto demais no editor do blog mostra só "Erro de validação nos dados enviados."; o detalhe por campo já vem em `errors`.
 - **Pronto quando:** digitar um nome sem pausas gerar uma única busca, e um 429 em qualquer rota limitada mostrar um aviso ao usuário em vez de falhar em silêncio.
 
 ---
 
 ## Achados em outros fluxos
 
-Os itens de API têm teste que falha em `Escutasapi/tests/contract/`. **Graves: 11 a 17. Dados errados e casos de borda: 18 a 23.**
-
-### 11. O editor do blog nunca salva (front, _confirmado_)
-- **Onde:** `Escutas/src/views/blog/WriteView.vue`, `onEditorReady`: `postEditorRef.value.editor.value`.
-- **Causa:** o Vue já desembrulha o ref exposto pelo `PostEditor`, então o `.value` extra dá `undefined`. Sem editor, o `buildPayload` devolve `null` e "Salvar", "Publicar" e o autosave não fazem nada, sem avisar.
-- **Correção:** usar `postEditorRef.value.editor`. Testada na cópia: o salvar passa a chamar a API.
-- **Ao corrigir, atenção (lido no código, não reproduzido):** recarregar `/blog/write/<id>` perde o post, porque ele só vem do `blogStore.currentPost`. O editor abre vazio, e salvar sobrescreveria o texto original. Falta também uma rota para buscar o post por id.
-
-### 12. Post com menção é recusado pela API (front, _confirmado_)
-- **Onde:** `Escutas/src/components/blog/PostEditor.vue`, `Mention.configure`.
-- **Causa:** a extensão do tiptap só guarda `id` e `label`; `targetType`, `targetId`, `spotifyAlbumId` e `spotifyArtistId` são descartados. O front manda a menção sem `target_type`, que é obrigatório, e a API devolve 400. Hoje o item 11 esconde este.
-- **Correção sugerida:** `Mention.extend({ addAttributes() { ... } })` com esses atributos.
-- **Menção de faixa:** o link usa `mention.spotify_album_id`, que o front não envia e a API não guarda (precisa de coluna nova). Teste: `test_mencao_de_faixa_devolve_o_album`.
-
-### 13. O autor não consegue abrir o próprio rascunho
-- **Onde:** `Escutasapi/app/api/blog.py`, `get_post` (`public_only=True` sempre).
-- **Efeito:** o rascunho aparece em "Seus Posts", mas o clique dá 404 e volta para a lista. Os rascunhos do wrapped também ficam inacessíveis.
-- **Teste:** `test_autor_abre_o_proprio_rascunho` (o rascunho continua 404 para os outros).
-
-### 14. HTML perigoso no blog (XSS)
-- **Onde:** `Escutasapi/app/services/blog_service.py` grava o `content` como veio, e `PostView.vue` exibe com `v-html`. O `bleach` está no `requirements.txt`, mas não é usado.
-- **Efeito:** um post pode executar código no navegador de quem lê e roubar o token de login, que fica no `localStorage`.
-- **Correção sugerida:** limpar com `bleach` ao criar e editar, permitindo as tags do editor e o `span` das menções. Limpar também os posts já gravados.
-- **Teste:** `test_conteudo_perigoso_e_removido` (3).
-
-### 15. A busca mostra reviews privadas de outras pessoas
-- **Onde:** `Escutasapi/app/services/search_service.py`, consulta de `AlbumReview` sem filtro de `is_private`.
-- **Efeito:** a menção `@` revela o id e o nome do álbum. O conteúdo continua protegido.
-- **Teste:** `test_busca_nao_mostra_review_privada_de_outro_usuario`.
-- **Decidido:** uma review que vira privada some na hora do explorar, que hoje tem cache de 5 a 10 min.
-
-### 16. O token do Spotify não é renovado em algumas rotas
-- **Onde:** `/api/artists/<id>/progress`, `/api/artists/<id>/discography`, `POST /api/reviews` e `/api/wrapped/generate-monthly` não têm `@ensure_spotify_token`, e o `get_client` promete renovar, mas não renova.
-- **Efeito:** com o token vencido, se for preciso ir ao Spotify, a página do artista dá 502, a review é salva sem gêneros (e a lista vazia fica 2 dias no cache) e o wrapped sai sem playlist, com link genérico.
-- **Teste:** `test_token_vencido_e_renovado` (2), `test_review_com_token_vencido_guarda_os_generos`, `test_wrapped_com_token_vencido_cria_a_playlist`.
-
-### 17. O link "Blog" do menu leva a uma página em branco (front, _confirmado_)
-- **Onde:** `Escutas/src/constants/link_constants.js` aponta para `/blog-home`, mas a rota é `/blog` (`blog-home` é o nome dela).
+Os itens de API têm teste que falha em `Escutasapi/tests/contract/`. Dados errados e casos de borda.
 
 ### 18. Platinas desatualizadas ou com progresso errado
 - **Onde:** a medalha só é dada ou retirada em `ArtistService._handle_platinum_medal`, ao abrir a página do artista; `UserService.get_user_platinums` recalcula o progresso com outra regra.
@@ -187,9 +151,6 @@ Os itens de API têm teste que falha em `Escutasapi/tests/contract/`. **Graves: 
 - Com álbum customizado no mês, o id `custom:` vai para o Spotify e dá erro 500. Teste: `test_wrapped_com_album_customizado` (a recusa do Spotify é simulada).
 
 ### 23. Casos de borda na API
-- Autor sem `display_name` (o Spotify pode devolver nulo) derruba a listagem pública do blog inteira com 400. Teste: `test_blog_funciona_com_autor_sem_nome`.
-- Título sem letras latinas gera slug vazio, e o post não abre. Teste: `test_titulo_sem_letras_latinas_gera_slug`.
-- Editar post aceita título vazio e qualquer `status`. Teste: `test_edicao_invalida_e_recusada` (2).
 - `/api/users/<id>` com id que não é UUID dá 500 em vez de 404. Teste: `test_perfil_com_id_que_nao_e_uuid_devolve_404`.
 
 ---
@@ -206,6 +167,8 @@ Os itens de API têm teste que falha em `Escutasapi/tests/contract/`. **Graves: 
 - `Escutas/README.md` ainda é o template do Vite.
 - `GET /api/reviews/<id>` usa `verify_jwt_in_request(optional=True)`: um token **expirado** dá 401 mesmo em review pública.
 - `AlbumReview.query.get(...)` (legado no SQLAlchemy 2.0) em `app/api/reviews.py`; trocar por `db.session.get(...)`.
+- `Escutas/src/views/blog/WriteView.vue`: depois do primeiro salvamento, um post novo continua em `/blog/write` (recarregar abre o editor vazio, com o rascunho salvo na lista), e sair em menos de 1,5 s perde o último trecho digitado.
+- `SpotifyService.maybe_refresh_token` grava no log os 10 primeiros caracteres do refresh token.
 
 ---
 
@@ -221,3 +184,7 @@ Os itens de API têm teste que falha em `Escutasapi/tests/contract/`. **Graves: 
 - [x] **Frente C.** Testes de contrato entre front e API (`ba9ef9f`).
 - [x] **9.** Testes nunca usam o banco nem o Redis de desenvolvimento (`38c0ab7`).
 - [x] **Busca rápida.** Item malformado não derruba a busca, e falha do Spotify não vai para o cache (`503ff55`); a menção `@` usa a rota certa (`95f43ee`, no front).
+- [x] **11, 12 e 17.** Editor do blog salva, publica e recarrega o post; menções vão completas; link do menu corrigido (`2109269`, `45a6e1b`, `dfff8d9`, no front).
+- [x] **13, 14 e blog do 23.** Rascunho abre para o autor; HTML limpo com `bleach`, inclusive nos posts já gravados (migration); slug, edição e autor sem nome (`fix/blog-api`).
+- [x] **15.** Busca sem reviews privadas de outros; review que vira privada ou é apagada some do explorar na hora (`6dd2772`).
+- [x] **16.** Token do Spotify renovado nas rotas de artista, review e wrapped (`d030e3b`).
