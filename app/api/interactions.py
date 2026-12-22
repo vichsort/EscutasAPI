@@ -1,20 +1,11 @@
 from flask import Blueprint, request
-from flask_jwt_extended import verify_jwt_in_request, get_jwt_identity
 from pydantic import ValidationError
 
 from app.extensions import limiter
 from app.services import InteractionService
-from app.utils import require_auth, success_response, paginated_response
+from app.utils import optional_viewer_id, require_auth, success_response, paginated_response
 from app.schemas import CommentCreate, VoteCreate
 from app.exceptions import BusinessRuleError
-
-def _optional_viewer_id():
-    """Id do usuário logado, ou None. Os GETs não exigem login, mas o dono vê o que é privado."""
-    try:
-        verify_jwt_in_request(optional=True)
-    except Exception:
-        return None
-    return get_jwt_identity()
 
 interactions_bp = Blueprint('interactions', __name__, url_prefix='/api/interactions')
 
@@ -48,7 +39,7 @@ def get_comments(target_type, target_id):
     per_page = request.args.get('per_page', 10, type=int)
     
     result = InteractionService.get_comments(
-        str(target_id), target_type, page, per_page, viewer_id=_optional_viewer_id()
+        str(target_id), target_type, page, per_page, viewer_id=optional_viewer_id()
     )
 
     return paginated_response(result.model_dump(), message="Comentários recuperados com sucesso.")
@@ -87,5 +78,5 @@ def toggle_vote(current_user):
 @interactions_bp.route('/<string:target_type>/<uuid:target_id>/votes', methods=['GET'])
 def get_votes(target_type, target_id):
     """Pega o saldo de votos de uma Review, Post ou Comentário."""
-    counts = InteractionService.get_vote_counts(str(target_id), target_type, viewer_id=_optional_viewer_id())
+    counts = InteractionService.get_vote_counts(str(target_id), target_type, viewer_id=optional_viewer_id())
     return success_response(data=counts, message="Contagem de votos recuperada.")

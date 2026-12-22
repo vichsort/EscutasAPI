@@ -3,7 +3,11 @@ from app.extensions import db
 from app.models import BlogPost, BlogPostMention
 from app.exceptions import ResourceNotFoundError, AuthorizationError
 from app.schemas import PostCreate, PostUpdate, BlogPostDetail, PaginatedBlogPostResponse, BlogPostList
-from app.utils import generate_unique_slug, sync_post_mentions
+from app.utils import generate_unique_slug, sanitize_post_html, sync_post_mentions
+
+# Rotas fixas que impediriam de abrir um post com o mesmo slug:
+# /api/blog/my-posts (API) e /blog/write (editor do front)
+RESERVED_SLUGS = ('my-posts', 'write')
 
 class BlogService:
     @staticmethod
@@ -26,14 +30,14 @@ class BlogService:
         As menções polimórficas devem vir no array 'mentions'.
         """
         base_slug_text = data.slug if data.slug else data.title
-        slug = generate_unique_slug(base_slug_text, BlogPost, db.session)
+        slug = generate_unique_slug(base_slug_text, BlogPost, db.session, reserved=RESERVED_SLUGS)
 
         post = BlogPost(
             user_id=user.id,
             title=data.title,
             slug=slug,
             summary=data.summary,
-            content=data.content,
+            content=sanitize_post_html(data.content),
             cover_image_url=data.cover_image_url,
             status='DRAFT'
         )
@@ -56,7 +60,7 @@ class BlogService:
 
         if 'title' in update_data: post.title = update_data['title']
         if 'summary' in update_data: post.summary = update_data['summary']
-        if 'content' in update_data: post.content = update_data['content']
+        if 'content' in update_data: post.content = sanitize_post_html(update_data['content'])
         if 'cover_image_url' in update_data: post.cover_image_url = update_data['cover_image_url']
 
         if 'status' in update_data:
@@ -71,14 +75,19 @@ class BlogService:
         return BlogPostDetail.model_validate(post)
 
     @staticmethod
-    def get_post_by_slug(slug, public_only=True) -> BlogPostDetail:
-        """Busca para leitura (Frontend público)"""
-        query = BlogPost.query.filter_by(slug=slug)
-        
-        if public_only:
-            query = query.filter_by(status='PUBLISHED')
-            
-        post = query.first()
+    def get_post_by_slug(slug, viewer_id=None) -> BlogPostDetail:
+        """Busca para leitura. Post não publicado só existe para o próprio autor."""
+        post = BlogPost.query.filter_by(slug=slug).first()
+
+        if not post or (post.status != 'PUBLISHED' and str(post.user_id) != str(viewer_id)):
+            raise ResourceNotFoundError("Post")
+
+        return BlogPostDetail.model_validate(post)
+
+    @staticmethod
+    def get_user_post(user, post_id) -> BlogPostDetail:
+        """Post do próprio usuário pelo id, em qualquer status."""
+        post = BlogPost.query.filter_by(id=post_id, user_id=user.id).first()
         if not post:
             raise ResourceNotFoundError("Post")
 

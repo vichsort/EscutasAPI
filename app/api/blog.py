@@ -1,7 +1,7 @@
 from flask import Blueprint, request
 from app.services import BlogService
 from app.schemas import PostCreate, PostUpdate
-from app.utils import success_response, require_auth
+from app.utils import optional_viewer_id, success_response, require_auth
 
 blog_bp = Blueprint('blog', __name__, url_prefix='/api/blog')
 
@@ -36,14 +36,28 @@ def list_my_posts(current_user):
         message="Posts listados com sucesso."
     )
 
+@blog_bp.route('/my-posts/<uuid:post_id>', methods=['GET'])
+@require_auth
+def get_my_post(current_user, post_id):
+    """
+    Lê um post do próprio usuário pelo id, rascunho ou publicado (editor do front).
+    """
+    post = BlogService.get_user_post(current_user, post_id)
+
+    return success_response(
+        data=post.model_dump(mode='json'),
+        message="Post recuperado com sucesso."
+    )
+
 @blog_bp.route('/<slug>', methods=['GET'])
 def get_post(slug):
     """
     Lê um post específico pelo Slug (URL amigável).
     Ex: GET /api/blog/o-album-do-ano
+    Público, mas o rascunho só abre para o próprio autor.
     """
     # O Service já lança o erro 404 se não achar, e já devolve o BlogPostDetail (Pydantic)
-    post = BlogService.get_post_by_slug(slug, public_only=True)
+    post = BlogService.get_post_by_slug(slug, viewer_id=optional_viewer_id())
 
     return success_response(
         data=post.model_dump(mode='json'),
