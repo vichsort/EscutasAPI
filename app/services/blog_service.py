@@ -3,7 +3,7 @@ from app.extensions import db
 from app.models import BlogPost, BlogPostMention
 from app.exceptions import ResourceNotFoundError, AuthorizationError
 from app.schemas import PostCreate, PostUpdate, BlogPostDetail, PaginatedBlogPostResponse, BlogPostList
-from app.utils import generate_unique_slug, sync_post_mentions
+from app.utils import generate_unique_slug, sanitize_post_html, sync_post_mentions
 
 # Rotas fixas de /api/blog que um post com o mesmo slug esconderia
 RESERVED_SLUGS = ('my-posts',)
@@ -36,7 +36,7 @@ class BlogService:
             title=data.title,
             slug=slug,
             summary=data.summary,
-            content=data.content,
+            content=sanitize_post_html(data.content),
             cover_image_url=data.cover_image_url,
             status='DRAFT'
         )
@@ -59,7 +59,7 @@ class BlogService:
 
         if 'title' in update_data: post.title = update_data['title']
         if 'summary' in update_data: post.summary = update_data['summary']
-        if 'content' in update_data: post.content = update_data['content']
+        if 'content' in update_data: post.content = sanitize_post_html(update_data['content'])
         if 'cover_image_url' in update_data: post.cover_image_url = update_data['cover_image_url']
 
         if 'status' in update_data:
