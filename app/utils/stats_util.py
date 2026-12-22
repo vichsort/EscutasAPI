@@ -1,6 +1,7 @@
 from sqlalchemy import extract, func, desc
 from app.models import AlbumReview, UserPlatinum
 from app.extensions import db
+from app.constants import TIER_THRESHOLDS
 
 #  - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 #  - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
@@ -36,7 +37,7 @@ def calculate_average_score(user_id: str, is_public_view: bool, db_session) -> f
     return round(result, 2) if result else 0.0
 
 def get_tier_distribution(user_id: str, is_public_view: bool, db_session) -> dict:
-    """Calcula a distribuição de Tiers (S, A, B, C, D, F) para os gráficos."""
+    """Calcula a distribuição de Tiers (S a E) para os gráficos."""
     query = db_session.query(
         AlbumReview.tier, 
         func.count(AlbumReview.id)
@@ -47,7 +48,7 @@ def get_tier_distribution(user_id: str, is_public_view: bool, db_session) -> dic
         
     results = query.group_by(AlbumReview.tier).all()
     
-    tier_dict = {"S": 0, "A": 0, "B": 0, "C": 0, "D": 0, "F": 0}
+    tier_dict = {threshold["tier"]: 0 for threshold in TIER_THRESHOLDS}
     for tier, count in results:
         if tier in tier_dict:
             tier_dict[tier] = count
