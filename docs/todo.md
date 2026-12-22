@@ -31,7 +31,7 @@ Tudo é integrado na branch `integracao/correcoes` de cada repositório, ainda s
   TEST_DATABASE_URL=postgresql://postgres:t@localhost:55432/escutas_test python -m pytest -q
   docker stop escutas-test-pg
   ```
-- **Estado da integração depois da onda 5:** 442 testes passam e 0 falham.
+- **Estado da integração depois da onda 5:** 457 testes passam e 0 falham.
 - **Estado entre testes:** o cache e os limites de requisição persistem entre testes do mesmo processo. Use `cache.clear()` e `limiter.enabled = False` quando atrapalharem.
 - **Front:** não tem testes; valide com `npx vite build` em `Escutas/`.
 - **Bugs:** primeiro o teste que falha, depois a correção. Não altere teste de contrato para fazê-lo passar.
@@ -59,6 +59,9 @@ Tudo é integrado na branch `integracao/correcoes` de cada repositório, ainda s
 - "Ouvindo agora" continua com esse título quando a música está pausada; a API já manda `is_playing`.
 - As sugestões da home ficam 10 minutos em cache e não tiram os álbuns já avaliados.
 - Editor do blog: sair de um post novo sem título perde o texto sem aviso (a API exige título), e fechar ou recarregar a aba em menos de 1,5 s perde o último trecho.
+- Editor do blog: sair da edição de um post já publicado com alterações não salvas perde o texto sem aviso (falta um "quer sair sem salvar?").
+- Platina (`Escutasapi/app/services/artist_service.py`): quando um álbum novo do artista entra no banco, a medalha pode sumir por até 1 h e voltar com outra data de conquista.
+- HTML dos posts (`Escutasapi/app/utils/html_util.py`): a limpeza aceita qualquer `class`, então um link pode cobrir a tela inteira. Não executa script.
 - `VITE_APP_NAME` está em `Escutas/.env.example`, mas nenhum código lê.
 
 ---
@@ -100,6 +103,9 @@ As rotas `/api/users/<id>` são usadas, mas só com o próprio usuário: não h�
 ## Antes de produção
 
 - Configurar `REDIS_URL` se houver mais de um worker. Sem ela, cada processo tem o próprio cache (dados velhos por até 120 s nos outros) e conta os limites de requisição separadamente.
+- Fazer backup antes do `flask db upgrade`: a limpeza do HTML dos posts antigos não tem volta. Subir API e front juntos, porque o formato das respostas mudou.
+- Conferir `SHOW timezone` no banco. A API agora força UTC em cada conexão, mas linhas gravadas antes num banco em outro fuso continuam em hora local e precisam de conversão.
+- Se usar PgBouncer, conferir se ele aceita o parâmetro `options` da conexão (`SQLALCHEMY_ENGINE_OPTIONS`, em `Escutasapi/config.py`).
 - Configurar `ProxyFix` se a API estiver atrás de proxy. Sem ele, todos os usuários dividem a mesma cota de login.
 
 ## Feito
@@ -125,3 +131,4 @@ As rotas `/api/users/<id>` são usadas, mas só com o próprio usuário: não h�
 - [x] **10.** Menção `@` espera 300 ms e descarta busca antiga; 429 mostra um aviso só, tratado no `api_service.js`; título curto explica o erro (front `0a79771`, `b08dcc1`, `d028c2c`).
 - [x] **P3, API.** Token vencido não bloqueia review pública; tokens do Spotify fora do log; ordem das faixas estável; wrapped sem link quando a playlist falha (`52829ad`, `df092b8`, `4c648fb`, `7172236`, `ba536b7`).
 - [x] **P3, front.** Nota na biblioteca em lista, "Ouvindo agora" a cada 30 s, aviso após publicar review, clique no artista na busca, tela de review sem dados de faixa, editor do blog com URL de edição e gravação ao sair, README (`f7dcb60` a `4bf3cf0`).
+- [x] **Revisão geral.** Conexão com o banco sempre em UTC (`4d0ef01`); falha temporária do Spotify devolve 503 e não desloga ninguém (`09b4fc8`).
