@@ -18,7 +18,7 @@ Tudo é integrado na branch `integracao/correcoes` de cada repositório, ainda s
 | 2 | 11 a 17 e a parte de blog do 23 | feita |
 | 3 | Frente B, com 3, 5, 6 e 8 | feita |
 | 4 | 18 a 22 e o restante do 23 | feita |
-| 5 | 4, 10 e P3 | |
+| 5 | 4, 10 e P3 | 4 feito |
 | Fora do plano atual | 7 | |
 
 ## Como trabalhar
@@ -31,25 +31,13 @@ Tudo é integrado na branch `integracao/correcoes` de cada repositório, ainda s
   TEST_DATABASE_URL=postgresql://postgres:t@localhost:55432/escutas_test python -m pytest -q
   docker stop escutas-test-pg
   ```
-- **Estado da integração depois da onda 4:** 404 testes passam e 0 falham.
+- **Estado da integração depois do item 4:** 426 testes passam e 0 falham.
 - **Estado entre testes:** o cache e os limites de requisição persistem entre testes do mesmo processo. Use `cache.clear()` e `limiter.enabled = False` quando atrapalharem.
 - **Front:** não tem testes; valide com `npx vite build` em `Escutas/`.
 - **Bugs:** primeiro o teste que falha, depois a correção. Não altere teste de contrato para fazê-lo passar.
+- **Dia e mês:** são sempre os de Brasília, para todos os usuários; o banco grava em UTC. Use `Escutasapi/app/utils/date_util.py` na API e `Escutas/src/utils/formatters.js` no front, nunca `date.today()` nem `extract` direto. Em teste, grave a review ao meio-dia: meia-noite UTC ainda é o dia anterior em Brasília.
 - **Formato das respostas:** datas em ISO 8601 com fuso (`UtcDatetime`, em `Escutasapi/app/serialization.py`); ids sempre como `spotify_artist_id` e `spotify_album_id`; parâmetro desconhecido devolve 400; todo id que a API devolve ela aceita de volta. Ao mudar o formato de algo guardado em cache, troque a versão em `CACHE_KEY_PREFIX` (`Escutasapi/config.py`).
 - **Branches e commits:** uma branch por assunto (`fix/<assunto>` ou `feat/<assunto>`); commits de uma linha, conventional commits, sem corpo e sem `Co-Authored-By`.
-
----
-
-## P0: quebra o uso normal
-
-### 4. Reviews feitas depois das 21h (Brasília) caem no dia seguinte (_confirmado_)
-- **Onde:** `Escutasapi/app/schemas/review.py` (`ReviewCreate.listened_date`: default `datetime.now(timezone.utc)`, e `dd/mm/yyyy` vira meia-noite UTC), `Escutasapi/app/services/review_service.py` (`get_calendar_data`, que usa `extract('month'/'year')` e `created_at.day` em UTC), coluna `AlbumReview.created_at` (`db.DateTime` sem fuso).
-- **Causa:** tudo em UTC. Uma review de 22/12 às 23h30 em Brasília é gravada como 23/12 02h30 e aparece no dia 23 do calendário. Já uma data escolhida pelo usuário (`15/04/2026`) vira 15/04 00h00 UTC, que é 14/04 21h00 no horário local.
-- **Também afeta (a verificar):** streak (`StatsService.calculate_and_update_streak`), estatísticas mensais e o wrapped, se agrupam por dia/mês em UTC.
-- **Decidido em 22/12/2026:** o dia é sempre o de Brasília (`America/Sao_Paulo`), para todos os usuários. O banco continua gravando em UTC.
-- **Correção:** usar esse fuso ao converter `listened_date`, ao agrupar por dia/mês e ao calcular o "hoje". Uma data escolhida pelo usuário deve ser tratada como data local, não como meia-noite UTC.
-- **Também na tela:** até a correção, uma data escolhida à mão aparece um dia antes na página da review ("Ouvido em").
-- **Pronto quando:** houver testes cobrindo uma review às 23h30 de Brasília no dia certo e uma data `dd/mm/yyyy` mostrada no mesmo dia.
 
 ---
 
@@ -149,3 +137,4 @@ As rotas `/api/users/<id>` são usadas, mas só com o próprio usuário: não h�
 - [x] **20.** Streak zera sozinha na leitura (`dbf70ba`).
 - [x] **19, 21 e 23.** Tier E nas estatísticas (`8878ced`), título do mês em até 30 caracteres (`ccaf857`) e id inválido de usuário devolve 404 (`941341a`).
 - [x] **22.** Wrapped em HTML, na escala de 0 a 10 e com álbum customizado. A playlist leva a melhor faixa de cada álbum avaliado, sem nota de corte (`8a12639`).
+- [x] **4.** Calendário, streak, estatísticas, título do mês, wrapped e telas usam o dia de Brasília (`1673b5e`; front `6fe5379`).
