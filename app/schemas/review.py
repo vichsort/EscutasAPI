@@ -84,9 +84,9 @@ class ReviewFull(ReviewSummary):
     tracks: List[TrackOutput]
 
 class TrackUpdate(BaseModel):
-    id: str  # Obrigatório para o backend saber qual faixa do banco editar
+    id: str  # O id que o GET da review devolve em cada faixa
     userScore: Optional[float] = Field(None, ge=0, le=10)
-    is_ignored: Optional[bool] = None
+    is_ignored: bool = None  # pode ser omitido, mas não aceita null
 
 class ReviewUpdate(BaseModel):
     review_text: Optional[str] = None

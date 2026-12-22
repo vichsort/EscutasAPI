@@ -106,6 +106,12 @@ class ReviewService:
         if not review:
             raise ResourceNotFoundError("Review não encontrada ou você não tem permissão para alterá-la.")
 
+        # Confere todas as faixas antes de alterar qualquer campo
+        tracks_data = payload.get('tracks') or []
+        tracks_by_id = {str(track.id): track for track in review.tracks}
+        if any(track_data['id'] not in tracks_by_id for track_data in tracks_data):
+            raise BusinessRuleError("Uma das faixas enviadas não pertence a esta review.")
+
         was_public = not review.is_private
 
         # Atualiza campos básicos
@@ -116,34 +122,26 @@ class ReviewService:
             review.is_private = payload['is_private']
 
         # Atualiza as faixas se foram enviadas
-        tracks_data = payload.get('tracks', [])
         if tracks_data:
             for track_data in tracks_data:
-                # Busca a faixa no banco pelo ID do Spotify
-                track_review = TrackReview.query.filter_by(
-                    album_review_id=review.id, 
-                    spotify_track_id=track_data.get('id')
-                ).first()
+                track_review = tracks_by_id[track_data['id']]
+                track_review.is_ignored = track_data.get('is_ignored', track_review.is_ignored)
 
-                if track_review:
-                    # Como o Pydantic já validou, podemos confiar cegamente nos dados
-                    track_review.is_ignored = track_data.get('is_ignored', track_review.is_ignored)
-                    
-                    # O dict.get retorna None se a chave não existir, mantendo a nota antiga se o usuário não enviou
-                    if not track_review.is_ignored:
-                        track_review.score = track_data.get('userScore', track_review.score)
-                    else:
-                        track_review.score = None # Se ignorou agora, a nota evapora
+                # O dict.get mantém a nota antiga se o usuário não enviou
+                if not track_review.is_ignored:
+                    track_review.score = track_data.get('userScore', track_review.score)
+                else:
+                    track_review.score = None # Se ignorou agora, a nota evapora
 
-            # PREPARA AS MUDANÇAS NA MEMÓRIA DO BANCO ANTES DE PERGUNTAR
-            db.session.flush()
+            rated_tracks = [track for track in review.tracks if not track.is_ignored]
 
-            # Sobrou alguma faixa avaliada no álbum inteiro? (nothing pro beta)
-            has_valid_track = TrackReview.query.filter_by(album_review_id=review.id, is_ignored=False).first()
-            
-            if not has_valid_track:
+            if not rated_tracks:
                 db.session.rollback()
                 raise BusinessRuleError("Você não pode ignorar todas as faixas do álbum. Pelo menos uma deve ser avaliada.")
+
+            if any(track.score is None for track in rated_tracks):
+                db.session.rollback()
+                raise BusinessRuleError("Toda faixa que não foi ignorada precisa de uma nota.")
 
             # Recalcula a nota média e o tier do álbum baseado nas novas notas
             review.update_stats()

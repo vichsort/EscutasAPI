@@ -181,3 +181,47 @@ def test_visitante_nunca_ve_privada_pelo_filtro(api, user_mock, outro):
     assert nomes("true") == ["Secreto"]
     assert nomes("false") == ["Publico"]
     assert nomes("true", outro) == nomes("false", outro) == ["Publico"]
+
+
+# --- Edição de notas ---
+
+def _ler(api, review):
+    return api.get(f"/api/reviews/{review['id']}").get_json()["data"]
+
+
+def test_editar_nota_recalcula_media_e_tier(api):
+    review = _criar(api)
+    faixas = [{"id": f["id"], "userScore": 4, "is_ignored": False} for f in review["tracks"]]
+
+    resposta = api.put(f"/api/reviews/{review['id']}", json={"tracks": faixas})
+
+    assert resposta.status_code == 200
+    dados = _ler(api, review)
+    assert (dados["average_score"], dados["tier"]) == (4.0, "C")
+    assert [f["score"] for f in dados["tracks"]] == [4.0, 4.0]
+
+
+@pytest.mark.parametrize("ruim", [
+    {"id": "nao-e-uuid", "userScore": 1},
+    {"id": str(uuid.uuid4()), "userScore": 1},
+    {"id": "outra-review", "userScore": 1},
+    {"id": "ignorada", "is_ignored": False},
+    {"id": "avaliada", "userScore": None},
+    {"id": "avaliada", "is_ignored": None},
+    {"id": "avaliada", "is_ignored": True},
+], ids=["nao_uuid", "desconhecida", "de_outra_review", "volta_sem_nota", "nota_nula", "ignorada_nula", "todas_ignoradas"])
+def test_faixa_invalida_nao_grava_nada_do_pedido(api, ruim):
+    review = _criar(api)
+    outra = _criar(api)
+    por_situacao = {("ignorada" if f["is_ignored"] else "avaliada"): f["id"] for f in review["tracks"]}
+    ids = {**por_situacao, "outra-review": outra["tracks"][0]["id"]}
+    antes = _ler(api, review)
+
+    resposta = api.put(f"/api/reviews/{review['id']}", json={
+        "review_text": "depois",
+        "is_private": True,
+        "tracks": [{"id": por_situacao["avaliada"], "userScore": 1}, {**ruim, "id": ids.get(ruim["id"], ruim["id"])}],
+    })
+
+    assert resposta.status_code == 400, resposta.get_json()
+    assert _ler(api, review) == antes
