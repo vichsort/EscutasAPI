@@ -18,7 +18,7 @@ Tudo é integrado na branch `integracao/correcoes` de cada repositório, ainda s
 | 2 | 11 a 17 e a parte de blog do 23 | feita |
 | 3 | Frente B, com 3, 5, 6 e 8 | feita |
 | 4 | 18 a 22 e o restante do 23 | feita |
-| 5 | 4, 10 e P3 | 4 feito |
+| 5 | 4, 10 e P3 | 4 e 10 feitos |
 | Fora do plano atual | 7 | |
 
 ## Como trabalhar
@@ -48,13 +48,6 @@ Tudo é integrado na branch `integracao/correcoes` de cada repositório, ainda s
 - `Escutas/src/components/albums/AlbumDetailsSidebar.vue` ainda mostra "Mais informações sobre o artista e outras métricas virão aqui em breve...".
 - **Sugestão:** `GET /api/albums/<spotify_id>/reviews` (só públicas, paginado, mais as do próprio usuário mesmo se privadas), com média da comunidade; exibir na sidebar e/ou numa página do álbum.
 - **Pronto quando:** dá para ver, a partir de um álbum, as próprias reviews dele e as públicas da comunidade.
-
-### 10. Front: debounce na menção `@` e tratamento do 429
-- **Onde:** `Escutas/src/composables/useMentionSuggestion.js` (`items`) e `Escutas/src/stores/search_store.js` (`performQuickSearch`).
-- **Causa:** a menção `@` do blog chama `/api/search` a cada letra digitada (a partir da 2ª), sem debounce, e a rota agora aceita 60 requisições por minuto por usuário. Ao passar do limite, o `catch` devolve `[]` e a lista aparece vazia, como se não houvesse resultado. Nenhum ponto de `Escutas/src` trata o status 429.
-- **Correção sugerida:** debounce de 300 ms na menção, como em `Escutas/src/composables/useLibrary.js`, descartando respostas de buscas antigas; e tratar o 429 num ponto só (interceptor do cliente HTTP), mostrando a `message` que a API já devolve ("Você está indo rápido demais!"). Vale para todas as rotas limitadas: login, buscas, reviews, comentários e votos.
-- **Também:** um título curto demais no editor do blog mostra só "Erro de validação nos dados enviados."; o detalhe por campo já vem em `errors`.
-- **Pronto quando:** digitar um nome sem pausas gerar uma única busca, e um 429 em qualquer rota limitada mostrar um aviso ao usuário em vez de falhar em silêncio.
 
 ---
 
@@ -120,7 +113,7 @@ As rotas `/api/users/<id>` são usadas, mas só com o próprio usuário: não h�
 
 ## Feito
 
-- [x] **1.** Limite global de requisições trocado por limites nas rotas sensíveis (`c7d2e6e`). A parte do front é o item 10.
+- [x] **1.** Limite global de requisições trocado por limites nas rotas sensíveis (`c7d2e6e`). A parte do front foi o item 10.
 - [x] **2 e Frente A.** Padrão único de cache; biblioteca, calendário e progresso de platina atualizam na hora (`6ff502c`). As regras estão no docstring de `Escutasapi/app/utils/cache_util.py`.
 - [x] **Frente C.** Testes de contrato entre front e API (`ba9ef9f`).
 - [x] **9.** Testes nunca usam o banco nem o Redis de desenvolvimento (`38c0ab7`).
@@ -138,3 +131,4 @@ As rotas `/api/users/<id>` são usadas, mas só com o próprio usuário: não h�
 - [x] **19, 21 e 23.** Tier E nas estatísticas (`8878ced`), título do mês em até 30 caracteres (`ccaf857`) e id inválido de usuário devolve 404 (`941341a`).
 - [x] **22.** Wrapped em HTML, na escala de 0 a 10 e com álbum customizado. A playlist leva a melhor faixa de cada álbum avaliado, sem nota de corte (`8a12639`).
 - [x] **4.** Calendário, streak, estatísticas, título do mês, wrapped e telas usam o dia de Brasília (`1673b5e`; front `6fe5379`).
+- [x] **10.** Menção `@` espera 300 ms e descarta busca antiga; 429 mostra um aviso só, tratado no `api_service.js`; título curto explica o erro (front `0a79771`, `b08dcc1`, `d028c2c`).
