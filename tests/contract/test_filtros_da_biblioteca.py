@@ -17,16 +17,18 @@ REVIEWS = [
     {"nome": "Beta", "nota": 10.0, "listened_date": "02/04/2026"},  # tier S
     {"nome": "Gama", "nota": 5.0, "listened_date": "03/04/2026", "is_private": True},  # tier C
     {"nome": "Delta", "nota": 6.5, "listened_date": "04/04/2026"},  # tier B
+    {"nome": "Epsilon", "nota": 3.0, "listened_date": "05/04/2026"},  # tier D
+    {"nome": "Zeta", "nota": 1.0, "listened_date": "31/03/2026"},  # tier E
 ]
 
 ORDENACOES = {
-    "created_at-desc": ["Delta", "Gama", "Beta", "Alfa"],
-    "created_at-asc": ["Alfa", "Beta", "Gama", "Delta"],
-    "average_score-desc": ["Beta", "Alfa", "Delta", "Gama"],
-    "average_score-asc": ["Gama", "Delta", "Alfa", "Beta"],
+    "created_at-desc": ["Epsilon", "Delta", "Gama", "Beta", "Alfa", "Zeta"],
+    "created_at-asc": ["Zeta", "Alfa", "Beta", "Gama", "Delta", "Epsilon"],
+    "average_score-desc": ["Beta", "Alfa", "Delta", "Gama", "Epsilon", "Zeta"],
+    "average_score-asc": ["Zeta", "Epsilon", "Gama", "Delta", "Alfa", "Beta"],
 }
 
-TIERS = {"S": ["Beta"], "A": ["Alfa"], "B": ["Delta"], "C": ["Gama"]}
+TIERS = {"S": ["Beta"], "A": ["Alfa"], "B": ["Delta"], "C": ["Gama"], "D": ["Epsilon"], "E": ["Zeta"]}
 
 
 @pytest.fixture
@@ -64,7 +66,7 @@ def test_busca_por_texto(listar):
 
 
 def test_carregar_mais(listar):
-    assert listar(per_page=3, page=2) == ["Alfa"]
+    assert listar(per_page=3, page=2) == ["Beta", "Alfa", "Zeta"]
 
 
 def test_opcoes_oferecidas_pelo_front_estao_cobertas(front_src):
