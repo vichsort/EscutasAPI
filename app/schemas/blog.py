@@ -30,17 +30,18 @@ class PostCreate(BaseModel):
         return v
 
 class PostUpdate(BaseModel):
-    title: Optional[str] = None
-    summary: Optional[str] = None
-    content: Optional[str] = None
+    """Todo campo pode ser omitido, mas title, content e status não aceitam null."""
+    title: str = Field(None, min_length=5, max_length=255)
+    summary: Optional[str] = Field(None, max_length=500)
+    content: str = None
     cover_image_url: Optional[str] = None
-    status: Optional[str] = None
+    status: Literal['DRAFT', 'PUBLISHED'] = None
     mentions: Optional[List[MentionBase]] = None
 
 class AuthorSummary(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: UUID4
-    display_name: str
+    display_name: Optional[str] = None  # o Spotify pode devolver nulo
     avatar_url: Optional[str] = None
 
 class BlogPostList(BaseModel):

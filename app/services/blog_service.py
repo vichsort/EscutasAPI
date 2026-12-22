@@ -5,6 +5,9 @@ from app.exceptions import ResourceNotFoundError, AuthorizationError
 from app.schemas import PostCreate, PostUpdate, BlogPostDetail, PaginatedBlogPostResponse, BlogPostList
 from app.utils import generate_unique_slug, sync_post_mentions
 
+# Rotas fixas de /api/blog que um post com o mesmo slug esconderia
+RESERVED_SLUGS = ('my-posts',)
+
 class BlogService:
     @staticmethod
     def _get_post_and_verify_author(post_id, user_id):
@@ -26,7 +29,7 @@ class BlogService:
         As menções polimórficas devem vir no array 'mentions'.
         """
         base_slug_text = data.slug if data.slug else data.title
-        slug = generate_unique_slug(base_slug_text, BlogPost, db.session)
+        slug = generate_unique_slug(base_slug_text, BlogPost, db.session, reserved=RESERVED_SLUGS)
 
         post = BlogPost(
             user_id=user.id,
