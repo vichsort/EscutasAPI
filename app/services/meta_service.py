@@ -2,6 +2,7 @@ from app.extensions import db
 from app.models import MonthlyMeta, AlbumReview
 from app.exceptions import BusinessRuleError
 from app.utils import generate_monthly_title
+from app.constants import MONTH_TITLE_MAX_LENGTH
 
 class MetaService:
     @staticmethod
@@ -10,8 +11,8 @@ class MetaService:
         Define ou atualiza o título temático de um mês para o usuário (Upsert).
         """
         # Validações de segurança e regra de negócio
-        if not title or len(title) > 30:
-            raise BusinessRuleError("O título deve ter entre 1 e 30 caracteres.")
+        if not title or len(title) > MONTH_TITLE_MAX_LENGTH:
+            raise BusinessRuleError(f"O título deve ter entre 1 e {MONTH_TITLE_MAX_LENGTH} caracteres.")
         if not (1 <= month <= 12):
             raise BusinessRuleError("Mês inválido.")
 

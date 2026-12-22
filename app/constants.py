@@ -74,6 +74,9 @@ USER_RANKS = {
     }
 }
 
+# Tamanho da coluna monthly_meta.title
+MONTH_TITLE_MAX_LENGTH = 30
+
 # Modelos de título para os meses temáticos. O {genre} é um placeholder que é substituído
 # pelo gênero musical do mês, criando títulos envolventes e personalizados para cada edição 
 # temática. Esses modelos ajudam a criar uma identidade única para cada mês, incentivando a 
@@ -91,7 +94,7 @@ MONTH_TITLE_PRESETS = [
     "Explorando o {genre}",
     "Dias de {genre}",
     "Só {genre}",
-    "Intensivo de {genre}"
+    "Intensivo de {genre}",
     "{genre} on fire"
 ]
 

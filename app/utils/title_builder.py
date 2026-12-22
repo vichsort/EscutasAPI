@@ -1,7 +1,7 @@
 import random
 from collections import Counter
 from typing import List, Union
-from app.constants import MONTH_TITLE_PRESETS
+from app.constants import MONTH_TITLE_MAX_LENGTH, MONTH_TITLE_PRESETS
 
 
 def generate_monthly_title(genres: List[Union[str, List[str]]]) -> str:
@@ -24,13 +24,12 @@ def generate_monthly_title(genres: List[Union[str, List[str]]]) -> str:
     if not cleaned_genres:
         return "Mês de Descobertas"
 
-    # Conta quem apareceu mais! 
-    # Ex: [('Rock', 15), ('Pop', 8), ('Jazz', 2)]
-    counter = Counter(cleaned_genres)
-    
-    # Pega a tupla do campeão (ex: 'Rock')
-    top_genre, _ = counter.most_common(1)[0]
+    # Do gênero mais ouvido ao menos ouvido, sorteia entre os modelos em que ele
+    # cabe inteiro na coluna do título (nunca cortamos palavra no meio)
+    for genre, _ in Counter(cleaned_genres).most_common():
+        titulos = [modelo.format(genre=genre) for modelo in MONTH_TITLE_PRESETS]
+        cabem = [titulo for titulo in titulos if len(titulo) <= MONTH_TITLE_MAX_LENGTH]
+        if cabem:
+            return random.choice(cabem)
 
-    # Sorteia uma frase e injeta o gênero campeão
-    template = random.choice(MONTH_TITLE_PRESETS)
-    return template.format(genre=top_genre)
+    return "Mês de Descobertas"
