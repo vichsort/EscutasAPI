@@ -121,29 +121,27 @@ IGNORED_CONTENT_REGEX = {
 }
 
 # Conteúdo do gerador de templates automático para o wrapped mensal do usuário. 
-# Ele é usado para criar um post em Markdown formatado, que é salvo como rascunho (DRAFT) 
-# no blog do usuário. O template é uma string com placeholders que são substituídos pelos dados 
-# calculados, como o nome do mês, total de reviews, média de avaliações, nome do melhor álbum, 
-# artista e URL da playlist. O resultado é um texto envolvente e personalizado que resume a 
-# experiência musical do usuário naquele mês, pronto para ser compartilhado com a comunidade.
+# Ele é usado para criar um post em HTML, que é salvo como rascunho (DRAFT) no blog
+# do usuário. Só use as tags aceitas pelo editor (ver utils/html_util.py). Os
+# placeholders são substituídos pelos dados calculados, como o nome do mês, total de
+# reviews, média de avaliações, nome do melhor álbum, artista e URL da playlist. O
+# resultado é um texto envolvente e personalizado que resume a experiência musical do
+# usuário naquele mês, pronto para ser compartilhado com a comunidade.
 WRAPPED_MONTHLY_TEMPLATE = """
-Fala, galera! O mês de **{nome_mes}** acabou e está na hora de abrir os cofres do que rolou nos meus fones de ouvido. 
+<p>Fala, galera! O mês de <strong>{nome_mes}</strong> acabou e está na hora de abrir os cofres do que rolou nos meus fones de ouvido.</p>
+<p>Neste mês, eu mergulhei em <strong>{total_reviews} álbuns diferentes</strong>. Foi uma verdadeira montanha-russa sonora, e a minha média de avaliações ficou em <strong>{average_rating} / 10</strong>. (Fui bonzinho ou carrasco? Fica aí o questionamento).</p>
+<h3>🏆 O Álbum de Ouro</h3>
+<p>De tudo que eu ouvi, teve uma obra que alugou um triplex na minha cabeça. O grande destaque de {nome_mes} vai para:</p>
+<blockquote><p><strong>{best_album_name}</strong>, do(a) <strong>{best_album_artist}</strong><br><em>(Nota: {best_rating} / 10)</em></p></blockquote>
+<p>Se você não ouviu esse álbum ainda, faça um favor aos seus ouvidos e dê o play.</p>
+{playlist_section}<hr>
+<p><em>E vocês? O que não saiu do repeat no Spotify de vocês esse mês? Deixa aí nos comentários!</em></p>
+"""
 
-Neste mês, eu mergulhei em **{total_reviews} álbuns diferentes**. Foi uma verdadeira montanha-russa sonora, e a minha média de avaliações ficou em **{average_rating} estrelas**. (Fui bonzinho ou carrasco? Fica aí o questionamento).
-
-### 🏆 O Álbum de Ouro
-De tudo que eu ouvi, teve uma obra que alugou um triplex na minha cabeça. O grande destaque de {nome_mes} vai para:
-> **{best_album_name}**, do(a) **{best_album_artist}** > *(Nota: {best_rating} / 5.0)*
-
-Se você não ouviu esse álbum ainda, faça um favor aos seus ouvidos e dê o play.
-
-### 🎧 A Trilha Sonora do Mês
-Como palavra não faz barulho, eu juntei as melhores faixas dos álbuns que receberam nota 4.0 ou mais e criei uma playlist exclusiva no Spotify com o creme de la creme do meu mês.
-
-👉 **[Clique aqui para ouvir a minha Playlist de {nome_mes}]({playlist_url})**
-
----
-*E vocês? O que não saiu do repeat no Spotify de vocês esse mês? Deixa aí nos comentários!*
+# Só entra no texto quando a playlist foi criada
+WRAPPED_PLAYLIST_SECTION = """<h3>🎧 A Trilha Sonora do Mês</h3>
+<p>Como palavra não faz barulho, eu juntei a melhor faixa de cada álbum que avaliei, na ordem em que ouvi, e criei uma playlist exclusiva no Spotify com o creme de la creme do meu mês.</p>
+<p>👉 <strong><a href="{playlist_url}">Clique aqui para ouvir a minha Playlist de {nome_mes}</a></strong></p>
 """
 
 # Bem autoexplicativo... São os meses do ano (uau) usado para o wrapped
