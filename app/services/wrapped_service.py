@@ -49,8 +49,8 @@ class WrappedService:
             playlist_desc = f"A nata do que eu ouvi em {nome_mes} de {year}. Curadoria gerada automaticamente."
 
             playlist_id = SpotifyService.create_user_playlist(user, playlist_name, playlist_desc)
-            if playlist_id:
-                SpotifyService.add_tracks_to_playlist(user, playlist_id, track_uris)
+            # Playlist vazia ou pela metade não é linkada no post (o erro já foi para o log)
+            if playlist_id and SpotifyService.add_tracks_to_playlist(user, playlist_id, track_uris):
                 playlist_url = f"https://open.spotify.com/playlist/{playlist_id}"
 
         # 5. Chama o Ghost Writer para gerar o Texto em HTML

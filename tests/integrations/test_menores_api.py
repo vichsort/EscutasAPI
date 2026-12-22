@@ -1,11 +1,11 @@
 """P3 da API: token vencido na review, token no log, ordem das faixas e playlist incompleta."""
-from datetime import timedelta
+from datetime import datetime, timedelta
 from unittest.mock import MagicMock
 
 import pytest
 from flask_jwt_extended import create_access_token
 
-from app.exceptions import AuthenticationError
+from app.exceptions import AuthenticationError, SpotifyRateLimitError
 from app.extensions import cache, limiter
 from app.models import AlbumReview, BlogPost, TrackReview
 from app.services import SpotifyService
@@ -102,3 +102,29 @@ def test_editar_notas_nao_muda_a_ordem_das_faixas(auth_client, gravar):
     assert [t["track_name"] for t in antes] == esperado
     assert [t["track_name"] for t in resposta.get_json()["data"]["tracks"]] == esperado
     assert [t["track_name"] for t in auth_client.get(rota).get_json()["data"]["tracks"]] == esperado
+
+
+@pytest.mark.parametrize("albuns, falhas", [
+    (1, [RuntimeError("Spotify fora")]),
+    (101, [None, RuntimeError("caiu no segundo lote")]),
+    (1, [SpotifyRateLimitError(quota_exceeded=False, retry_after=60)]),
+], ids=["primeiro_lote", "meio_dos_lotes", "rate_limit"])
+def test_wrapped_nao_linka_playlist_incompleta(
+    auth_client, user_mock, test_db, gravar, mock_spotify, caplog, albuns, falhas
+):
+    user_mock.token_expires_at = 4102444800  # 01/01/2100: a rota não tenta renovar
+    for i in range(albuns):
+        gravar([(1, f"t{i}")], album_id=f"alb{i}", created_at=datetime(2026, 4, 10, 12))
+    sp = mock_spotify.return_value
+    sp.album.return_value = {"name": "Disco", "artists": [{"name": "Banda"}], "images": []}
+    sp.current_user_playlist_create.return_value = {"id": "playlist1"}
+    sp.playlist_add_items.side_effect = falhas
+
+    resposta = auth_client.post("/api/wrapped/generate-monthly", json={"month": 4, "year": 2026})
+
+    assert resposta.status_code == 200, resposta.get_json()
+    dados = resposta.get_json()["data"]
+    post = test_db.session.get(BlogPost, dados["post_id"])
+    assert dados["playlist_url"] is None
+    assert "playlist1" not in post.content and "playlist" not in (post.content + post.summary).lower()
+    assert "erro ao adicionar faixas na playlist=playlist1" in caplog.text
