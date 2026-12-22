@@ -16,14 +16,14 @@ Todos os caminhos abaixo são relativos à pasta `escuta/`, que contém os dois 
 
 ### Rodando os testes da API com segurança
 
-**Perigo:** o `tests/conftest.py` diz usar SQLite em memória, mas isso não acontece. O `create_app()` cria o engine com a `DATABASE_URL` do ambiente **antes** do `app.config.update(...)` do fixture, e os models usam `ARRAY`, que só existe no Postgres. Na prática os testes rodam no banco do `.env`, e o fixture `test_db` faz `db.drop_all()`. **Rodar `pytest` com o `.env` de desenvolvimento apaga as tabelas do banco local.**
+Os testes apagam as tabelas do banco que usam (`db.drop_all()`). Por isso só rodam com `TEST_DATABASE_URL`: sem ela, ou se ela apontar para o mesmo banco da `DATABASE_URL`, o pytest para antes de conectar (item 9).
 
 Use sempre um Postgres descartável:
 
 ```bash
 docker run -d --rm --name escutas-test-pg -e POSTGRES_PASSWORD=t -e POSTGRES_DB=escutas_test -p 55432:5432 postgres:16-alpine
 cd Escutasapi
-DATABASE_URL=postgresql://postgres:t@localhost:55432/escutas_test SECRET_KEY=x python -m pytest -q
+TEST_DATABASE_URL=postgresql://postgres:t@localhost:55432/escutas_test python -m pytest -q
 docker stop escutas-test-pg
 ```
 
@@ -317,7 +317,8 @@ Os itens de API têm teste que falha em `Escutasapi/tests/contract/`. Os de fron
 
 O cache e o contrato entre front e API, que antes ficavam aqui, agora estão nas Frentes A e C.
 
-### 9. Banco dos testes
+### 9. [x] Banco dos testes (_feito em 22/12/2026_)
+- **Feito:** commit `38c0ab7`, branch `integracao/correcoes`. Config `testing` em `Escutasapi/config.py`, que também ignora a `REDIS_URL`; testes em `Escutasapi/tests/infrastructure/test_banco_de_testes.py`.
 - Ajustar o `conftest.py` para que os testes **nunca** usem a `DATABASE_URL` de desenvolvimento: por exemplo, exigir `TEST_DATABASE_URL` e passar a config para o `create_app` antes de criar o engine. Remover o comentário que promete SQLite.
 - Documentar no README como rodar (Postgres descartável, como na seção "Antes de começar").
 
