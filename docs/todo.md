@@ -16,7 +16,7 @@ Tudo é integrado na branch `integracao/correcoes` de cada repositório, ainda s
 |---|---|---|
 | 1 | 9 | feita |
 | 2 | 11 a 17 e a parte de blog do 23 | feita |
-| 3 | Frente B, com 3, 5, 6 e 8 | |
+| 3 | Frente B, com 3, 5, 6 e 8 | feita |
 | 4 | 18 a 22 e o restante do 23 | |
 | 5 | 4, 10 e P3 | |
 | Fora do plano atual | 7 | |
@@ -31,89 +31,34 @@ Tudo é integrado na branch `integracao/correcoes` de cada repositório, ainda s
   TEST_DATABASE_URL=postgresql://postgres:t@localhost:55432/escutas_test python -m pytest -q
   docker stop escutas-test-pg
   ```
-- **Estado da integração depois da onda 2:** 300 testes passam e 42 falham. Todas as falhas são de `Escutasapi/tests/contract/` e correspondem aos itens abaixo.
+- **Estado da integração depois da onda 3:** 359 testes passam e 13 falham. Todas as falhas são de `Escutasapi/tests/contract/` e correspondem aos itens abaixo.
 - **Estado entre testes:** o cache e os limites de requisição persistem entre testes do mesmo processo. Use `cache.clear()` e `limiter.enabled = False` quando atrapalharem.
 - **Front:** não tem testes; valide com `npx vite build` em `Escutas/`.
 - **Bugs:** primeiro o teste que falha, depois a correção. Não altere teste de contrato para fazê-lo passar.
+- **Formato das respostas:** datas em ISO 8601 com fuso (`UtcDatetime`, em `Escutasapi/app/serialization.py`); ids sempre como `spotify_artist_id` e `spotify_album_id`; parâmetro desconhecido devolve 400; todo id que a API devolve ela aceita de volta. Ao mudar o formato de algo guardado em cache, troque a versão em `CACHE_KEY_PREFIX` (`Escutasapi/config.py`).
 - **Branches e commits:** uma branch por assunto (`fix/<assunto>` ou `feat/<assunto>`); commits de uma linha, conventional commits, sem corpo e sem `Co-Authored-By`.
 
 ---
 
-## Frente B: formato único de resposta
-
-**Problema:** front e API não seguem um formato comum. Cada um usa nomes e formatos diferentes para a mesma coisa, e parâmetros desconhecidos são ignorados em silêncio.
-
-**Regras a adotar:**
-1. **Datas sempre em ISO 8601 com fuso** (`2026-12-23T02:30:00+00:00`). Hoje 12 controllers usam `.model_dump()` sem `mode='json'` e o `jsonify` serializa `datetime` no formato HTTP (`Wed, 23 Dec 2026 02:30:00 GMT`); outros 10 já usam `mode='json'`. Resolva num ponto só: um `JSONProvider` customizado em `create_app` (subclasse de `flask.json.provider.DefaultJSONProvider` que serializa `datetime` com `isoformat()`, tratando datetime sem fuso como UTC), mais `mode='json'` nos `model_dump` que ainda não usam. Resolve o P0 #3 e é pré-requisito do P0 #4.
-2. **Um nome por conceito, em snake_case, igual nos dois lados.** O front não renomeia campos da API para camelCase. Hoje o id do artista aparece como `artist_id` (`AlbumBase`), `spotify_artist_id` (`ReviewSummary`, `SearchResult`, platina) e `artist_spotify_id` (colunas dos models e prop no front). Na saída da API, padronize em `spotify_artist_id` e `spotify_album_id`, usando `validation_alias` do Pydantic para ler das colunas `artist_spotify_id`. Resolve o P0 #5.
-3. **Todo id que a API devolve é aceito de volta por ela.** Resolve o P1 #8.
-4. **Parâmetro desconhecido é erro, não silêncio.** Use `model_config = ConfigDict(extra='forbid')` nos schemas de query (`ReviewHistoryQuery`, `CalendarQuery`...), para que um parâmetro que a API não conhece devolva 400. Isso teria revelado o P1 #6 na hora. **Atenção:** o front já manda `sort_by`, `sort_order`, `genre` e `is_private`; implemente-os (P1 #6) ou pare de mandá-los **antes** de ligar o `forbid`, senão a biblioteca quebra.
-5. **Um envelope só.** As respostas já seguem `success_response` (`status`, `message`, `data`) e `paginated_response` (`data` + `meta.total_items`, `meta.total_pages`...). O front ainda tenta vários formatos (`Escutas/src/composables/useLibrary.js`: `responseData.items || responseData.data`, `total_items ?? meta?.total_items`...); deixe-o ler apenas o formato real.
-
-**O que falha hoje** (`Escutasapi/tests/contract/`):
-
-| Correção | Testes que falham |
-|---|---|
-| Datas em ISO 8601 com fuso (regra 1, P0 #3). O `joined_at` do `/api/me` já é ISO, mas sai **sem fuso** | `test_me`, `test_lista_de_reviews`, `test_calendario` e, junto com a linha de baixo, `test_criar_review`, `test_detalhes_da_review`, `test_editar_review` (2) |
-| `spotify_artist_id` preenchido na review (regra 2, P0 #5) | `test_review_devolve_o_artista_enviado` e os 4 da linha de cima |
-| Datas com fuso nos outros fluxos (regra 1) | `test_perfil`, `test_criar_rascunho`, `test_publicar`, `test_meus_posts` (2), `test_posts_publicos`, `test_ler_post_publicado`, `test_comentar`, `test_lista_de_comentarios`, `test_feed_global`. As listas de posts também precisam incluir `created_at`: hoje o rascunho aparece sem data |
-| `album_id` vira `spotify_album_id` na página do artista e no explorar (regra 2); mudar junto `ArtistsView.vue` e `DiscographyGrid.vue`. A página do artista também precisa devolver `artist.genres`, que o `ArtistHeader.vue` lê | `test_pagina_do_artista`, `test_albuns_em_alta`, `test_hall_da_fama` |
-| `artist_id` do álbum vira `spotify_artist_id` (regra 2); mudar junto o `drafts_store.js`, que lê `artist_id` | `test_detalhes_do_album` |
-| PUT aceita o id de faixa que a API devolve (regra 3, P1 #8) | `test_editar_nota_com_o_id_devolvido_pela_api` |
-| `sort_by`, `sort_order` e `is_private` com efeito (P1 #6) | `test_ordenacao` (3), `test_filtro_apenas_privadas` |
-| Parâmetro desconhecido devolve 400 (regra 4); fazer **depois** da linha de cima | `test_parametro_desconhecido_e_recusado` (2) |
-
-**Sobre o `genre`:** o front não chega a mandá-lo. Ele existe no estado do `useLibrary.js`, mas nenhuma tela o preenche, e filtros nulos são removidos.
-
-**Pronto quando:** os testes da tabela passarem e nenhum controller devolver `datetime` sem passar pela serialização ISO.
-
----
-
 ## P0: quebra o uso normal
-
-### 3. A página da review mostra a data crua no lugar do ano (_confirmado_)
-- **Onde:** `Escutas/src/views/review/DetailsView.vue` (prop `album`, `release_date: review.created_at`), `Escutas/src/components/review/ReviewHeader.vue` (`releaseYear`) e `Escutas/src/utils/formatters.js` (`getReleaseYear` faz `split('-')[0]`).
-- **Causa:** os controllers chamam `.model_dump()` sem `mode='json'`, e o `jsonify` serializa `datetime` no formato HTTP (`"Wed, 23 Dec 2026 02:30:00 GMT"`). Essa string não tem `-`, e aparece inteira na tela.
-- **Correção sugerida:** ver Frente B, regra 1 (datas em ISO 8601 com fuso em toda a API). Na tela da review, mostrar a data em que o usuário ouviu o álbum como data, não como "ano de lançamento".
-- **Pronto quando:** todas as datas da API saírem em ISO 8601 com fuso, e a tela da review mostrar uma data legível.
 
 ### 4. Reviews feitas depois das 21h (Brasília) caem no dia seguinte (_confirmado_)
 - **Onde:** `Escutasapi/app/schemas/review.py` (`ReviewCreate.listened_date`: default `datetime.now(timezone.utc)`, e `dd/mm/yyyy` vira meia-noite UTC), `Escutasapi/app/services/review_service.py` (`get_calendar_data`, que usa `extract('month'/'year')` e `created_at.day` em UTC), coluna `AlbumReview.created_at` (`db.DateTime` sem fuso).
 - **Causa:** tudo em UTC. Uma review de 22/12 às 23h30 em Brasília é gravada como 23/12 02h30 e aparece no dia 23 do calendário. Já uma data escolhida pelo usuário (`15/04/2026`) vira 15/04 00h00 UTC, que é 14/04 21h00 no horário local.
 - **Também afeta (a verificar):** streak (`StatsService.calculate_and_update_streak`), estatísticas mensais e o wrapped, se agrupam por dia/mês em UTC.
 - **Correção sugerida:** decidir um fuso de referência (`America/Sao_Paulo`, ou o fuso enviado pelo front) e usá-lo ao converter `listened_date` e ao agrupar por dia/mês. Uma data escolhida pelo usuário deve ser tratada como data local, não como meia-noite UTC.
+- **Também na tela:** até a correção, uma data escolhida à mão aparece um dia antes na página da review ("Ouvido em").
 - **Pronto quando:** houver testes cobrindo uma review às 23h30 de Brasília no dia certo e uma data `dd/mm/yyyy` mostrada no mesmo dia.
-
-### 5. O link para o artista nunca aparece na review (_confirmado_)
-Quebrado nos dois lados:
-- **API:** `ReviewSummary.spotify_artist_id` (`app/schemas/review.py`) não existe no model: a coluna se chama `AlbumReview.artist_spotify_id` (`app/models/review.py`), e o `create_review` nunca a preenche (nem a `album_spotify_id_fk`), embora receba `album.artist_id` do front. Resultado: sempre `null`.
-  - Cuidado: `artist_spotify_id` é FK para `artists.spotify_artist_id`, então só dá para gravar se o artista existir na tabela (sincronize com `SpotifySyncService.sync_artist` antes, ou deixe nulo se falhar). Verifique também se `user_service.get_user_platinums` e as estatísticas dependem dessas FKs (elas nunca foram preenchidas).
-- **Front:** `Escutas/src/components/review/ReviewHeader.vue` lê `album.artistSpotifyId` (camelCase; existe também uma prop `artistSpotifyId` que ninguém passa), mas o `DetailsView.vue` passa `artist_spotify_id` e o `CreateView.vue` passa o álbum com `artist_id`.
-- **Nome do campo:** ver Frente B, regra 2.
-- **Pronto quando:** `GET /api/reviews/<id>` devolver o id do artista de uma review criada com `album.artist_id`, e o nome do artista virar link tanto na tela de avaliar quanto na de ler.
 
 ---
 
 ## P1: funcionalidade prometida que não funciona
 
-### 6. Ordenação e filtros da biblioteca são ignorados (_confirmado_)
-- **Onde:** front em `Escutas/src/composables/useLibrary.js` e `Escutas/src/constants/filter_constants.js` (manda `sort_by`, `sort_order`, `genre`, `is_private`); API em `Escutasapi/app/schemas/review.py` (`ReviewHistoryQuery` declara `album_id`, `start_date` e `end_date`, mas não tem `sort_*`, `genre` nem `is_private`) e `ReviewService._get_reviews_cached` (só aplica `tier` e `search`).
-- **Causa:** só `tier` e `search` foram implementados. "Mais antigos", "Maior nota" e "Menor nota" sempre devolvem os mais recentes.
-- **Atenção:** o front manda `sort_by=created_at` mais `sort_order=desc`, mas as opções do select estão no formato `created_at-desc`; confira em `LibraryFilters.vue` como o valor é separado antes de implementar.
-- **Também:** `TIER_OPTIONS` só tem S/A/B/C; confira os tiers possíveis em `app/constants.py` (`TIER_THRESHOLDS`).
-- **Pronto quando:** cada filtro e ordenação que o front oferece tiver um teste na API, e os parâmetros declarados no schema forem aplicados ou removidos.
-
 ### 7. Não existe como ver as avaliações de um álbum
-- Nenhum endpoint lista reviews por álbum, nem do próprio usuário nem da comunidade (públicas). O filtro `album_id` existe no schema, mas é ignorado (item 6).
+- Nenhum endpoint lista reviews por álbum, nem do próprio usuário nem da comunidade (públicas).
 - `Escutas/src/components/albums/AlbumDetailsSidebar.vue` ainda mostra "Mais informações sobre o artista e outras métricas virão aqui em breve...".
 - **Sugestão:** `GET /api/albums/<spotify_id>/reviews` (só públicas, paginado, mais as do próprio usuário mesmo se privadas), com média da comunidade; exibir na sidebar e/ou numa página do álbum.
 - **Pronto quando:** dá para ver, a partir de um álbum, as próprias reviews dele e as públicas da comunidade.
-
-### 8. Editar notas pela API responde 200 e não altera nada (_confirmado_)
-- **Onde:** `Escutasapi/app/schemas/review.py` (`TrackOutput.id` é o UUID interno do `TrackReview`; `TrackUpdate.id` é comparado com `spotify_track_id`) e `ReviewService.update_review`.
-- **Causa:** usando o `id` que o próprio GET devolve, nenhuma faixa bate e o update é silenciosamente ignorado. Faixas de álbum customizado não têm `spotify_track_id`, então nem com o id do Spotify daria para editar.
-- **Impacto hoje:** baixo. O front só edita texto e privacidade (o botão de editar notas foi escondido porque criava review duplicada; o `handleEdit` em `useReviewDetails.js` ainda manda para `create-review`).
-- **Pronto quando:** o PUT aceitar o `id` que o GET devolve (ou o GET expuser o id que o PUT espera), um id que não bate devolver 400/404 em vez de 200, e houver teste cobrindo os dois casos.
 
 ### 10. Front: debounce na menção `@` e tratamento do 429
 - **Onde:** `Escutas/src/composables/useMentionSuggestion.js` (`items`) e `Escutas/src/stores/search_store.js` (`performQuickSearch`).
@@ -169,6 +114,9 @@ Os itens de API têm teste que falha em `Escutasapi/tests/contract/`. Dados erra
 - `AlbumReview.query.get(...)` (legado no SQLAlchemy 2.0) em `app/api/reviews.py`; trocar por `db.session.get(...)`.
 - `Escutas/src/views/blog/WriteView.vue`: depois do primeiro salvamento, um post novo continua em `/blog/write` (recarregar abre o editor vazio, com o rascunho salvo na lista), e sair em menos de 1,5 s perde o último trecho digitado.
 - `SpotifyService.maybe_refresh_token` grava no log os 10 primeiros caracteres do refresh token.
+- Reviews criadas antes da onda 3 não têm o artista gravado e continuam sem o link. Dá para preencher por migration as que têm o álbum na tabela `albums`.
+- `AlbumReview.tracks` não tem `order_by`: a ordem das faixas pode mudar depois de editar notas.
+- `Escutas/src/components/layout/SidebarRecentReviews.vue` e `Escutas/src/stores/interaction_store.js` ainda tentam mais de um envelope de resposta.
 
 ---
 
@@ -188,3 +136,7 @@ Os itens de API têm teste que falha em `Escutasapi/tests/contract/`. Dados erra
 - [x] **13, 14 e blog do 23.** Rascunho abre para o autor; HTML limpo com `bleach`, inclusive nos posts já gravados (migration); slug, edição e autor sem nome (`fix/blog-api`).
 - [x] **15.** Busca sem reviews privadas de outros; review que vira privada ou é apagada some do explorar na hora (`6dd2772`).
 - [x] **16.** Token do Spotify renovado nas rotas de artista, review e wrapped (`d030e3b`).
+- [x] **Frente B, 3 e 5.** Datas em ISO com fuso; ids com nome único; a review mostra a data em que o álbum foi ouvido e o link do artista (`2218888`, `42f36ae`, `145c825`; front `62af91f`, `342ca5b`).
+- [x] **6.** Ordenação, filtro de privadas e tiers D e E na biblioteca (`4401e7c`, `807746e`; front `1d656b4`, `05d9e23`).
+- [x] **8.** Notas editadas pelo id que a API devolve; faixa inválida devolve 400 e nada é gravado (`24e5720`).
+- [x] **Autosave** desligado em post publicado (`57f6ffa`, no front).
