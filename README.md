@@ -184,12 +184,19 @@ Divididos em três subpastas, os tests efetuados com pytest concluem verificaç�
 
 A API possui uma suíte de testes de integração e infraestrutura rigorosa, utilizando Mocks para simular a API do Spotify e garantir a segurança das regras de negócio sem consumir cotas de rede.
 
+Os testes apagam as tabelas do banco que usam, por isso só rodam com `TEST_DATABASE_URL` (nunca a `DATABASE_URL`). Use um Postgres descartável:
+
 ```bash
+docker run -d --rm --name escutas-test-pg -e POSTGRES_PASSWORD=t -e POSTGRES_DB=escutas_test -p 55432:5432 postgres:16-alpine
+export TEST_DATABASE_URL=postgresql://postgres:t@localhost:55432/escutas_test
+
 # Rodar todos os testes
-pytest
+python -m pytest
 
 # Rodar testes com log detalhado de falhas
-pytest -v
+python -m pytest -v
+
+docker stop escutas-test-pg
 ```
 
 ### Principais Otimizações

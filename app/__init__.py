@@ -1,7 +1,7 @@
 import os
 from flask import Flask
 from flask_cors import CORS
-from config import config
+from config import config, validar_banco_de_testes
 from app.extensions import register_extensions
 from app.errors import register_error_handlers
 from app.api import register_blueprints
@@ -9,6 +9,9 @@ from app.api import register_blueprints
 def create_app(config_name='default'):
     if config_name is None:
         config_name = os.getenv('FLASK_CONFIG', 'default')
+
+    if config_name == 'testing':
+        validar_banco_de_testes()
 
     app = Flask(__name__)
     app.config.from_object(config[config_name])

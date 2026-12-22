@@ -4,17 +4,19 @@ from unittest.mock import patch, MagicMock
 from app import create_app
 from app.extensions import db
 from app.models.user import User
+from config import validar_banco_de_testes
+
+def pytest_configure():
+    """Para antes de qualquer conexão se não houver um banco só para os testes."""
+    try:
+        validar_banco_de_testes()
+    except RuntimeError as erro:
+        pytest.exit(str(erro), returncode=pytest.ExitCode.USAGE_ERROR)
 
 @pytest.fixture(scope='module')
 def app():
-    """Cria a instância do App configurada para testes com SQLite em memória."""
-    app = create_app()
-    app.config.update({
-        "TESTING": True,
-        "SQLALCHEMY_DATABASE_URI": "sqlite:///:memory:",
-        "SQLALCHEMY_TRACK_MODIFICATIONS": False,
-        "SECRET_KEY": "test-key-muito-secreta"
-    })
+    """Cria a instância do App com a config de testes (Postgres de TEST_DATABASE_URL)."""
+    app = create_app('testing')
 
     with app.app_context():
         yield app
