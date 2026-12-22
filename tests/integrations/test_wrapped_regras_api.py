@@ -27,7 +27,7 @@ def avaliar(user_mock, test_db):
     def _avaliar(album_id, notas, dia=1, nome="Disco", artista="Banda", capa=None):
         review = AlbumReview(
             user_id=user_mock.id, spotify_album_id=album_id, album_name=nome,
-            artist_name=artista, cover_url=capa, created_at=datetime(2026, 4, dia),
+            artist_name=artista, cover_url=capa, created_at=datetime(2026, 4, dia, 12),
         )
         # Gravadas fora de ordem: o desempate é pelo número da faixa, não pela inserção
         review.tracks = [
