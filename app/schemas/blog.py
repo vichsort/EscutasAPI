@@ -9,6 +9,8 @@ class MentionBase(BaseModel):
     target_type: TargetType
     target_id: str
     target_name: Optional[str] = None
+    # O link da menção de faixa abre o álbum dela
+    spotify_album_id: Optional[str] = Field(None, max_length=255)
 
 class MentionResponse(MentionBase):
     model_config = ConfigDict(from_attributes=True)
