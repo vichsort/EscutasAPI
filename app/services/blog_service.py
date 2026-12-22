@@ -74,14 +74,19 @@ class BlogService:
         return BlogPostDetail.model_validate(post)
 
     @staticmethod
-    def get_post_by_slug(slug, public_only=True) -> BlogPostDetail:
-        """Busca para leitura (Frontend público)"""
-        query = BlogPost.query.filter_by(slug=slug)
-        
-        if public_only:
-            query = query.filter_by(status='PUBLISHED')
-            
-        post = query.first()
+    def get_post_by_slug(slug, viewer_id=None) -> BlogPostDetail:
+        """Busca para leitura. Post não publicado só existe para o próprio autor."""
+        post = BlogPost.query.filter_by(slug=slug).first()
+
+        if not post or (post.status != 'PUBLISHED' and str(post.user_id) != str(viewer_id)):
+            raise ResourceNotFoundError("Post")
+
+        return BlogPostDetail.model_validate(post)
+
+    @staticmethod
+    def get_user_post(user, post_id) -> BlogPostDetail:
+        """Post do próprio usuário pelo id, em qualquer status."""
+        post = BlogPost.query.filter_by(id=post_id, user_id=user.id).first()
         if not post:
             raise ResourceNotFoundError("Post")
 
