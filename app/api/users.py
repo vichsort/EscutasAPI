@@ -19,7 +19,7 @@ def search_users(current_user):
         raise BusinessRuleError("Digite pelo menos 2 caracteres para buscar.")
     
     results = UserService.search_users(query)
-    data = [user.model_dump() for user in results]
+    data = [user.model_dump(mode='json') for user in results]
     
     return success_response(
         data=data,
@@ -36,7 +36,7 @@ def get_profile(current_user, user_param):
     if not user:
         raise ResourceNotFoundError("Usuário")
         
-    return success_response(data=user.model_dump())
+    return success_response(data=user.model_dump(mode='json'))
 
 @users_bp.route('/<string:user_param>/reviews', methods=['GET'])
 @require_auth
@@ -101,7 +101,7 @@ def get_user_stats(current_user, user_param):
     target_id, req_user_id = resolve_target_user(user_param, current_user)
 
     raw_stats = StatsService.get_user_stats(target_id, request_user_id=req_user_id)
-    data = UserStatsOutput.model_validate(raw_stats).model_dump()
+    data = UserStatsOutput.model_validate(raw_stats).model_dump(mode='json')
     
     return success_response(data=data, message="Estatísticas calculadas com sucesso.")
 

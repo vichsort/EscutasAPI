@@ -2,6 +2,7 @@ import uuid
 from datetime import datetime, timezone
 from sqlalchemy.dialects.postgresql import UUID
 from app.extensions import db
+from app.serialization import iso_utc
 
 class Comment(db.Model):
     """
@@ -30,7 +31,7 @@ class Comment(db.Model):
             "user_id": str(self.user_id),
             "author_name": self.author.display_name if self.author else "Usuário Removido",
             "content": self.content,
-            "created_at": self.created_at.isoformat()
+            "created_at": iso_utc(self.created_at)
         }
 
 class Vote(db.Model):

@@ -1,5 +1,6 @@
 from pydantic import BaseModel, UUID4, Field, ConfigDict
 from typing import Optional, Dict, List
+from app.serialization import UtcDatetime
 
 class UserPublic(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -9,7 +10,7 @@ class UserPublic(BaseModel):
     avatar_url: Optional[str] = None
 
 class UserProfile(UserPublic):
-    joined_at: Optional[str] = None
+    joined_at: Optional[UtcDatetime] = Field(None, validation_alias='created_at')
     review_count: int = 0
     platinum_count: int = 0
     blog_post_count: int = 0

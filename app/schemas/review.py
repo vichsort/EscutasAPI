@@ -1,6 +1,7 @@
 from pydantic import BaseModel, AliasChoices, Field, ConfigDict, UUID4, field_validator, model_validator
 from typing import List, Optional
 from datetime import datetime, timezone
+from app.serialization import UtcDatetime
 
 class TrackInput(BaseModel):
     id: Optional[str] = None
@@ -74,7 +75,7 @@ class ReviewSummary(BaseModel):
     review_text: Optional[str] = None
     average_score: float
     tier: str
-    created_at: datetime
+    created_at: UtcDatetime
     is_private: bool
     artist_genres: list = []
 

@@ -40,7 +40,7 @@ def callback():
 
     try:
         user, api_token = AuthService.execute_login(code, redirect_uri)
-        user_dto = UserPublic.model_validate(user).model_dump()
+        user_dto = UserPublic.model_validate(user).model_dump(mode='json')
 
         return success_response(
             data={

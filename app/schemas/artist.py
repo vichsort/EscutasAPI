@@ -1,6 +1,6 @@
 from pydantic import BaseModel, ConfigDict, UUID4
 from typing import List, Optional
-from datetime import datetime
+from app.serialization import UtcDatetime
 
 class ArtistSummary(BaseModel):
     id: str
@@ -33,7 +33,7 @@ class PlatinumTrophyOutput(BaseModel):
     spotify_artist_id: str
     artist_name: str
     artist_image_url: Optional[str] = None
-    achieved_at: datetime
+    achieved_at: UtcDatetime
     # Toda linha de UserPlatinum é uma platina conquistada
     is_platinum: bool = True
     total_required: int = 0

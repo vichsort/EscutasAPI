@@ -1,5 +1,6 @@
 from datetime import datetime, timezone
 from app.extensions import db
+from app.serialization import iso_utc
 from sqlalchemy.dialects.postgresql import UUID
 import uuid
 
@@ -72,7 +73,7 @@ class AlbumReview(db.Model):
             'review_text': self.review_text,
             'score': self.average_score,
             'tier': self.tier,
-            'created_at': self.created_at.isoformat(),
+            'created_at': iso_utc(self.created_at),
             'tracks': [t.to_dict() for t in self.tracks]
         }
 

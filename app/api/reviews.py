@@ -21,7 +21,7 @@ def create_review(current_user):
     result_orm = ReviewService.create_review(current_user, payload_validado.model_dump())
 
     return success_response(
-        data=ReviewFull.model_validate(result_orm).model_dump(),
+        data=ReviewFull.model_validate(result_orm).model_dump(mode='json'),
         message="Review salva com sucesso!",
         status_code=201
     )
@@ -43,7 +43,7 @@ def get_review_details(review_id):
     if review.is_private and str(review.user_id) != str(current_user_id):
         raise AuthorizationError("Esta review é privada.")
     
-    return success_response(data=ReviewFull.model_validate(review).model_dump())
+    return success_response(data=ReviewFull.model_validate(review).model_dump(mode='json'))
 
 @reviews_bp.route('/<uuid:review_id>', methods=['PUT'])
 @require_auth
@@ -63,7 +63,7 @@ def update_review(current_user, review_id):
 
     # Retorna a review atualizada, formatando a saída com o ReviewFull
     return success_response(
-        data=ReviewFull.model_validate(updated_review).model_dump(),
+        data=ReviewFull.model_validate(updated_review).model_dump(mode='json'),
         message="Review atualizada com sucesso!"
     )
 

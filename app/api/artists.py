@@ -16,7 +16,7 @@ def get_platinum_progress(current_user, artist_id):
     Uso: GET /api/artists/4xWY.../progress
     """
     progress_data = ArtistService.get_platinum_progress(current_user, artist_id)
-    data = PlatinumProgressOutput.model_validate(progress_data).model_dump()
+    data = PlatinumProgressOutput.model_validate(progress_data).model_dump(mode='json')
     
     return success_response(
         data=data,

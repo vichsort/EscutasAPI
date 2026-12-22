@@ -42,7 +42,7 @@ def get_comments(target_type, target_id):
         str(target_id), target_type, page, per_page, viewer_id=optional_viewer_id()
     )
 
-    return paginated_response(result.model_dump(), message="Comentários recuperados com sucesso.")
+    return paginated_response(result.model_dump(mode='json'), message="Comentários recuperados com sucesso.")
 
 @interactions_bp.route('/comment/<uuid:comment_id>', methods=['DELETE'])
 @require_auth

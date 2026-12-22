@@ -22,7 +22,7 @@ def search_albums(current_user):
 
     results = AlbumService.search_albums(current_user, query)
 
-    data = [album.model_dump() for album in results]
+    data = [album.model_dump(mode='json') for album in results]
     
     return success_response(
         data=data, 
@@ -42,7 +42,7 @@ def get_album_details(current_user, spotify_id):
         raise ResourceNotFoundError("Álbum")
 
     return success_response(
-        data=album.model_dump(),
+        data=album.model_dump(mode='json'),
         message="Detalhes do álbum recuperados."
     )
 

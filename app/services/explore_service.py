@@ -104,7 +104,7 @@ class ExploreService:
             .order_by(AlbumReview.created_at.desc())\
             .limit(limit).all()
         
-        return [ReviewSummary.model_validate(r).model_dump() for r in reviews]
+        return [ReviewSummary.model_validate(r).model_dump(mode='json') for r in reviews]
 
     @staticmethod
     @cache.memoize(timeout=300)

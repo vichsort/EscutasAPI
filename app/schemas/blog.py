@@ -1,6 +1,6 @@
 from pydantic import BaseModel, Field, ConfigDict, UUID4, field_validator
 from typing import Optional, List, Literal
-from datetime import datetime
+from app.serialization import UtcDatetime
 import re
 
 TargetType = Literal['REVIEW', 'ARTIST', 'ALBUM', 'TRACK']
@@ -54,7 +54,8 @@ class BlogPostList(BaseModel):
     slug: str
     summary: Optional[str] = None
     cover_image_url: Optional[str] = None
-    published_at: Optional[datetime] = None
+    created_at: UtcDatetime
+    published_at: Optional[UtcDatetime] = None
     author: AuthorSummary
 
 class BlogPostDetail(BaseModel):
@@ -66,8 +67,8 @@ class BlogPostDetail(BaseModel):
     content: str
     cover_image_url: Optional[str] = None
     status: str
-    created_at: datetime
-    published_at: Optional[datetime] = None
+    created_at: UtcDatetime
+    published_at: Optional[UtcDatetime] = None
     author: AuthorSummary
     mentions: List[MentionResponse] = Field(default_factory=list)
 

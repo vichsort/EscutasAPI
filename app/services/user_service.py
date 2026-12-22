@@ -41,12 +41,7 @@ class UserService:
         if not user:
             return None
             
-        user_dto = UserProfile.model_validate(user)
-        
-        if user.created_at:
-            user_dto.joined_at = user.created_at.isoformat()
-            
-        return user_dto
+        return UserProfile.model_validate(user)
 
     @staticmethod
     def get_user_platinums(user_id) -> list:

@@ -1,6 +1,6 @@
 from pydantic import BaseModel, ConfigDict, field_validator
 from typing import List, Optional
-from datetime import datetime
+from app.serialization import UtcDatetime
 
 class TrackBase(BaseModel):
     id: str
@@ -67,7 +67,7 @@ class CustomAlbumOutput(BaseModel):
     name: str
     artist_name: str
     cover_url: Optional[str] = None
-    created_at: datetime
+    created_at: UtcDatetime
     spotify_album_id: str
     tracks: List[CustomAlbumTrackOutput] = []
 

@@ -5,6 +5,7 @@ from config import config, validar_banco_de_testes
 from app.extensions import register_extensions
 from app.errors import register_error_handlers
 from app.api import register_blueprints
+from app.serialization import IsoJSONProvider
 
 def create_app(config_name='default'):
     if config_name is None:
@@ -14,6 +15,7 @@ def create_app(config_name='default'):
         validar_banco_de_testes()
 
     app = Flask(__name__)
+    app.json = IsoJSONProvider(app)
     app.config.from_object(config[config_name])
     CORS(app, resources={r"/api/*": {"origins": "*"}}, supports_credentials=True)
 

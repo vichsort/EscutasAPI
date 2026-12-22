@@ -186,7 +186,7 @@ class ReviewService:
             if day not in calendar:
                 calendar[day] = []
             
-            calendar[day].append(ReviewSummary.model_validate(review).model_dump())
+            calendar[day].append(ReviewSummary.model_validate(review).model_dump(mode='json'))
             
         return calendar
 
@@ -221,7 +221,7 @@ class ReviewService:
             .paginate(page=page, per_page=per_page, error_out=False)
 
         return {
-            "items": [ReviewSummary.model_validate(item).model_dump() for item in pagination.items],
+            "items": [ReviewSummary.model_validate(item).model_dump(mode='json') for item in pagination.items],
             "page": pagination.page,
             "per_page": pagination.per_page,
             "total": pagination.total,
