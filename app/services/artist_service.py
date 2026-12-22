@@ -89,7 +89,8 @@ class ArtistService:
             "artist": {
                 "id": artist_id,
                 "name": artist.name,
-                "image_url": artist.image_url
+                "image_url": artist.image_url,
+                "genres": artist.genres or []
             },
             "albums": [
                 {
@@ -152,7 +153,7 @@ class ArtistService:
                 completed_count += 1
 
             progress_list.append({
-                "album_id": data["versions"][0],
+                "spotify_album_id": data["versions"][0],
                 "clean_name": clean_name,
                 "cover_url": data["cover_url"],
                 "release_date": data["release_date"][:4],

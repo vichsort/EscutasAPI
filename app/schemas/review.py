@@ -68,7 +68,7 @@ class ReviewSummary(BaseModel):
     id: UUID4
     user_id: UUID4 
     spotify_album_id: str
-    spotify_artist_id: Optional[str] = None
+    spotify_artist_id: Optional[str] = Field(None, validation_alias='artist_spotify_id')
     album_name: str
     artist_name: str
     cover_url: Optional[str] = None 

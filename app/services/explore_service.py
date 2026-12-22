@@ -49,7 +49,7 @@ class ExploreService:
 
         return [
             {
-                "album_id": row.spotify_album_id,
+                "spotify_album_id": row.spotify_album_id,
                 "name": row.album_name,
                 "artist": row.artist_name,
                 "cover_url": row.cover_url,
@@ -85,7 +85,7 @@ class ExploreService:
 
         return [
             {
-                "album_id": row.spotify_album_id,
+                "spotify_album_id": row.spotify_album_id,
                 "name": row.album_name,
                 "artist": row.artist_name,
                 "cover_url": row.cover_url,

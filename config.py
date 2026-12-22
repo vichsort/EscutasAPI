@@ -24,6 +24,8 @@ class Config:
     )
 
     # Cache configuration
+    # Troque a versão ao mudar o formato do que é guardado (há entradas de até 7 dias)
+    CACHE_KEY_PREFIX = 'escutas:v2:'
     CACHE_TYPE = 'RedisCache' if os.getenv('REDIS_URL') else 'SimpleCache'
 
     if os.getenv('REDIS_URL'):

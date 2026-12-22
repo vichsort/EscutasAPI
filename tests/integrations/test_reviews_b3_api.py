@@ -60,7 +60,7 @@ def test_album_details_expoe_artist_id(auth_client, test_db, user_mock):
     with patch.object(Album, 'needs_sync', return_value=False):
         r = auth_client.get('/api/albums/alb9')
     assert r.status_code == 200
-    assert r.get_json()['data']['artist_id'] == "art9"
+    assert r.get_json()['data']['spotify_artist_id'] == "art9"
 
 
 def _criar(auth_client, private):
