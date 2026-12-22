@@ -1,5 +1,5 @@
 from app.extensions import db
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from sqlalchemy.dialects.postgresql import UUID
 import uuid
 
@@ -16,6 +16,7 @@ class User(db.Model):
     created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
     access_token = db.Column(db.Text, nullable=True)
     refresh_token = db.Column(db.Text, nullable=True)
+    # Valor da última review criada ou apagada; para exibir, use live_streak
     current_streak = db.Column(db.Integer, default=0)
     longest_streak = db.Column(db.Integer, default=0)
 
@@ -24,6 +25,19 @@ class User(db.Model):
 
     # Relacionamento: Um usuário tem muitas avaliações de álbuns
     reviews = db.relationship('AlbumReview', backref='user', lazy=True)
+
+    @property
+    def live_streak(self):
+        """Streak para exibição: 0 quando a última review é de antes de ontem. Não grava nada."""
+        if not self.current_streak:
+            return 0
+        from app.models.review import AlbumReview
+        last_review = db.session.query(db.func.max(db.cast(AlbumReview.created_at, db.Date)))\
+            .filter(AlbumReview.user_id == self.id).scalar()
+        # Mesmo "hoje" de StatsService.calculate_and_update_streak
+        if not last_review or last_review < date.today() - timedelta(days=1):
+            return 0
+        return self.current_streak
 
     @property
     def review_count(self):
@@ -81,8 +95,7 @@ class User(db.Model):
 
         user_ranks['review'] = get_rank_title('REVIEW', self.review_count)
         user_ranks['platinum'] = get_rank_title('PLATINUM', self.platinum_count)
-        streak = getattr(self, 'current_streak', 0)
-        user_ranks['streak'] = get_rank_title('STREAK', streak)
+        user_ranks['streak'] = get_rank_title('STREAK', self.live_streak)
 
         post_count = getattr(self, 'blog_post_count', 0)
         user_ranks['post'] = get_rank_title('POST', post_count)

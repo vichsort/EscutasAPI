@@ -38,7 +38,7 @@ class StatsService:
                 "total_platinums": total_plats,
                 "total_artists_reviewed": total_artists_reviewed,
                 "average_score": avg_score,
-                "current_streak": user.current_streak if user else 0,
+                "current_streak": user.live_streak if user else 0,
                 "longest_streak": user.longest_streak if user else 0
             },
             "tier_distribution": tier_dict,

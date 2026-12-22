@@ -16,7 +16,7 @@ class UserProfile(UserPublic):
     blog_post_count: int = 0
     comment_count: int = 0
     vote_count: int = 0
-    current_streak: int = 0
+    current_streak: int = Field(0, validation_alias='live_streak')
     ranks: Dict[str, str] = {}
 
 class StatsOverview(BaseModel):
