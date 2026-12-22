@@ -351,8 +351,7 @@ class SpotifyService:
                 # Spotipy retorna None silenciosamente em falha — verifica explicitamente
                 if not new_token_info:
                     current_app.logger.error(
-                        f"[spotify_refresh] refresh retornou None para user={user.id} | "
-                        f"refresh_token={user.refresh_token[:10]}..."
+                        f"[spotify_refresh] refresh retornou None para user={user.id}"
                     )
                     raise AuthenticationError(
                         "Sessão do Spotify expirou e não pôde ser renovada."

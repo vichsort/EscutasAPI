@@ -12,6 +12,8 @@ class Config:
     SPOTIFY_CLIENT_SECRET = os.getenv('SPOTIFY_CLIENT_SECRET')
     SPOTIFY_REDIRECT_URI = os.getenv('SPOTIFY_REDIRECT_URI')
     SQLALCHEMY_DATABASE_URI = os.getenv('DATABASE_URL')
+    # Erro do banco vai para o log, e os parâmetros do SQL levam os tokens do Spotify
+    SQLALCHEMY_ENGINE_OPTIONS = {'hide_parameters': True}
 
     # Requested data for Spotify
     # 'user-read-email' saiu: o campo email não é mais retornado em Development Mode (fev/2026)

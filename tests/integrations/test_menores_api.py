@@ -5,6 +5,7 @@ from unittest.mock import MagicMock
 import pytest
 from flask_jwt_extended import create_access_token
 
+from app.exceptions import AuthenticationError
 from app.extensions import cache, limiter
 from app.models import AlbumReview, BlogPost, TrackReview
 from app.services import SpotifyService
@@ -53,3 +54,37 @@ def test_token_ruim_le_a_review_como_anonimo(client, gravar, token_ruim, privada
     resposta = client.get(f"/api/reviews/{review.id}", headers=token_ruim)
 
     assert resposta.status_code == status, resposta.get_json()
+
+
+def test_renovacao_vazia_nao_loga_pedaco_do_refresh_token(user_mock, test_db, monkeypatch, caplog):
+    user_mock.refresh_token = "SEGREDOrefresh123"
+    user_mock.token_expires_at = 1
+    test_db.session.commit()
+    oauth = MagicMock()
+    oauth.refresh_access_token.return_value = None
+    monkeypatch.setattr(SpotifyService, "get_oauth_object", lambda redirect_uri=None: oauth)
+
+    with pytest.raises(AuthenticationError):
+        SpotifyService.maybe_refresh_token(user_mock)
+
+    assert "refresh retornou None" in caplog.text
+    assert "SEGREDO" not in caplog.text
+
+
+def test_erro_do_banco_no_login_nao_loga_os_tokens(client, test_db, monkeypatch, capsys):
+    oauth = MagicMock()
+    oauth.get_access_token.return_value = {
+        "access_token": "SEGREDOacesso", "refresh_token": "SEGREDOrefresh", "expires_at": 4102444800,
+    }
+    monkeypatch.setattr(SpotifyService, "get_oauth_object", lambda redirect_uri=None: oauth)
+    spotify = MagicMock()
+    # Nome maior que a coluna: o banco recusa o INSERT que leva os tokens
+    spotify.current_user.return_value = {"id": "novo", "display_name": "x" * 200}
+    monkeypatch.setattr("app.services.auth_service.EscutasSpotify", lambda **kwargs: spotify)
+
+    resposta = client.get("/api/auth/callback?code=abc")
+
+    saida = capsys.readouterr().out
+    assert resposta.status_code == 401
+    assert "Erro Auth" in saida
+    assert "SEGREDO" not in saida
