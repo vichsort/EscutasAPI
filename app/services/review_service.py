@@ -1,8 +1,11 @@
 import uuid
+from flask import current_app
 from app.schemas import ReviewSummary
 from app.extensions import db, cache
-from app.models import AlbumReview, TrackReview
+from app.models import AlbumReview, Artist, TrackReview
 from app.exceptions import BusinessRuleError, ResourceNotFoundError
+from app.services.spotify_service import SpotifyService
+from app.services.spotify_sync_service import SpotifySyncService
 from app.services.stats_service import StatsService
 from app.services.explore_service import ExploreService
 from app.utils.cache_util import get_user_cache_version, bump_user_cache_version
@@ -27,17 +30,11 @@ class ReviewService:
 
         final_album_id = spotify_id if spotify_id else f"custom:{uuid.uuid4()}"
 
-        # Busca gêneros
-        artist_id = album_data.get('artist_id') 
-        final_genres = []
-        if artist_id and not (spotify_id or '').startswith('custom:'):
-            from app.models.artist import Artist
-            from app.services.spotify_service import SpotifyService
-            artist = Artist.query.filter_by(spotify_artist_id=artist_id).first()
-            if artist and artist.genres:
-                final_genres = artist.genres
-            else:
-                final_genres = SpotifyService.get_artist_genres(user, artist_id)
+        # Antes de abrir a review na sessão: o sync faz rollback quando falha
+        artist_spotify_id, final_genres = None, []
+        artist_id = album_data.get('artist_id')
+        if artist_id and not final_album_id.startswith('custom:'):
+            artist_spotify_id, final_genres = ReviewService._resolve_artist(user, artist_id)
 
         # Criando o registro pai
         review = AlbumReview(
@@ -49,7 +46,8 @@ class ReviewService:
             review_text=payload.get('review_text'),
             created_at=final_created_at,
             is_private=payload.get('is_private', False),
-            artist_genres=final_genres
+            artist_genres=final_genres,
+            artist_spotify_id=artist_spotify_id
         )
         
         db.session.add(review)
@@ -74,6 +72,29 @@ class ReviewService:
         StatsService.calculate_and_update_streak(user.id)
 
         return review
+
+    @staticmethod
+    def _resolve_artist(user, artist_id):
+        """
+        Devolve (id para a FK artist_spotify_id, gêneros), com no máximo uma chamada ao Spotify.
+        O artista é complementar: nenhuma falha aqui impede a review. Sem linha em artists, o id é None.
+        """
+        artist = Artist.query.filter_by(spotify_artist_id=artist_id).first()
+        if artist and (artist.genres or not artist.needs_sync()):
+            return artist_id, artist.genres or []
+
+        genres = []
+        try:
+            data = SpotifyService.get_client(user).artist(artist_id)
+            genres = data.get('genres') or []
+            SpotifySyncService.sync_artist(artist_id, data=data)
+            return artist_id, genres
+        except Exception as e:
+            db.session.rollback()
+            current_app.logger.warning(f"[review_artist] falha ao sincronizar {artist_id}: {e!r}")
+
+        exists = Artist.query.filter_by(spotify_artist_id=artist_id).first() is not None
+        return (artist_id if exists else None), genres
 
     @staticmethod
     def update_review(user, review_id, payload):

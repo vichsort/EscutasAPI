@@ -88,3 +88,47 @@ def test_datas_fora_do_contrato_tambem_tem_fuso(api, user_mock, test_db):
 
     assert _tem_fuso(platina["achieved_at"])
     assert _tem_fuso(custom["created_at"])
+
+
+# --- Artista da review ---
+
+def test_review_reaproveita_o_artista_sincronizado(api, spotify):
+    primeira = _criar(api)
+    segunda = _criar(api)
+
+    assert spotify.artist.call_count == 1
+    for review in (primeira, segunda):
+        assert review["spotify_artist_id"] == "art1"
+        assert review["artist_genres"] == ["rock"]
+
+
+@pytest.mark.parametrize("falha", [
+    SpotifyException(404, -1, "not found"),
+    SpotifyRateLimitError(retry_after=30),
+    ConnectionError("fora do ar"),
+], ids=["inexistente", "429", "fora_do_ar"])
+def test_falha_no_spotify_nao_impede_a_review(api, spotify, falha):
+    spotify.artist.side_effect = falha
+
+    review = _criar(api)
+
+    assert review["spotify_artist_id"] is None
+    assert review["artist_genres"] == []
+    assert spotify.artist.call_count == 1  # sem segunda tentativa: o usuário está esperando
+
+
+def test_artista_ja_gravado_vira_link_mesmo_com_o_spotify_fora(api, spotify, test_db):
+    # A busca grava o artista sem marcar last_synced_at, às vezes sem gêneros
+    test_db.session.add(Artist(spotify_artist_id="art1", name="Banda", genres=[]))
+    test_db.session.commit()
+    spotify.artist.side_effect = ConnectionError("fora do ar")
+
+    assert _criar(api)["spotify_artist_id"] == "art1"
+
+
+@pytest.mark.parametrize("album_id", ["custom:123e4567-e89b-12d3-a456-426614174000", None])
+def test_album_custom_nao_sincroniza_o_artista(api, spotify, album_id):
+    review = _criar(api, album={"id": album_id})
+
+    assert review["spotify_artist_id"] is None
+    spotify.artist.assert_not_called()

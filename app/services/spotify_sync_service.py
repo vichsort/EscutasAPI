@@ -16,10 +16,11 @@ ARTIST_ALBUMS_PAGE_LIMIT = 10
 class SpotifySyncService:
 
     @staticmethod
-    def sync_artist(spotify_artist_id: str, sp=None) -> Artist:
+    def sync_artist(spotify_artist_id: str, sp=None, data: dict = None) -> Artist:
         """
         Busca ou cria um Artist no banco.
         Só vai ao Spotify se não existir ou se needs_sync() for True.
+        Quem já buscou o artista passa a resposta em `data`, e nada é buscado de novo.
         """
         try: 
             artist = Artist.query.filter_by(spotify_artist_id=spotify_artist_id).first()
@@ -27,10 +28,9 @@ class SpotifySyncService:
             if artist and not artist.needs_sync():
                 return artist
 
-            if not sp:
-                sp = SpotifyService.get_client()
-
-            data = sp.artist(spotify_artist_id)
+            if data is None:
+                sp = sp or SpotifyService.get_client()
+                data = sp.artist(spotify_artist_id)
 
             if not artist:
                 artist = Artist(spotify_artist_id=spotify_artist_id)
