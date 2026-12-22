@@ -1,8 +1,9 @@
 from flask import Blueprint, request
 from app.utils import success_response, require_auth, try_refresh_spotify_token
 from app.services import ReviewService
-from app.extensions import limiter
+from app.extensions import db, limiter
 from app.models import AlbumReview
+from app.utils.viewer_util import optional_viewer_id
 from app.schemas import ReviewFull, ReviewCreate, ReviewCreate, ReviewUpdate
 from app.exceptions import ResourceNotFoundError, AuthorizationError
 
@@ -31,11 +32,9 @@ def get_review_details(review_id):
     """
     Busca review pelo UUID.
     """
-    from flask_jwt_extended import get_jwt_identity, verify_jwt_in_request
-    verify_jwt_in_request(optional=True)
-    current_user_id = get_jwt_identity() 
+    current_user_id = optional_viewer_id()
 
-    review = AlbumReview.query.get(review_id)
+    review = db.session.get(AlbumReview, review_id)
     if not review:
         raise ResourceNotFoundError("Review")
     
