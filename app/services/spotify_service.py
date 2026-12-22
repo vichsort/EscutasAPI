@@ -82,8 +82,7 @@ class EscutasSpotify(Spotify):
 
 
 class SpotifyService:
-    _client_cache: dict = {}
-    
+
     @staticmethod
     def get_oauth_object(redirect_uri=None):
         """
@@ -123,13 +122,16 @@ class SpotifyService:
         if not user.access_token or not user.refresh_token:
             raise AuthenticationError("Usuário não possui credenciais do Spotify válidas.")
 
-        expires_at = user.token_expires_at or 0
-        now = int(time.time())
+        # Um cliente por uso: guardá-lo no processo deixaria os outros workers com o token vencido
+        return EscutasSpotify(auth=user.access_token)
 
-        if user.spotify_id not in SpotifyService._client_cache:
-            SpotifyService._client_cache[user.spotify_id] = EscutasSpotify(auth=user.access_token)
-
-        return SpotifyService._client_cache[user.spotify_id]
+    @staticmethod
+    def get_client_by_user_id(user_id: Optional[str]) -> Spotify:
+        """
+        get_client para os métodos cacheados, que só recebem o id do usuário.
+        Com user_id None, usa o modo genérico da aplicação.
+        """
+        return SpotifyService.get_client(SpotifyService._load_user(user_id) if user_id else None)
     
     @staticmethod
     def _extract_album_object(track_data) -> Optional[AlbumBase]:
@@ -266,19 +268,18 @@ class SpotifyService:
         """
         if not artist_id:
             return []
-        return SpotifyService._get_artist_genres_cached(str(user.id), artist_id)
+        try:
+            return SpotifyService._get_artist_genres_cached(str(user.id), artist_id)
+        except Exception as e:
+            # Gênero é complementar: a falha não impede a review e não vai para o cache
+            current_app.logger.warning(f"[spotify_genres] falha ao buscar gêneros de {artist_id}: {e!r}")
+            return []
 
     @staticmethod
     @cache.memoize(timeout=172800)
     def _get_artist_genres_cached(user_id: str, artist_id: str) -> list:
-        user = SpotifyService._load_user(user_id)
-        sp = SpotifyService.get_client(user)
-        try:
-            artist_info = sp.artist(artist_id)
-            return artist_info.get('genres', [])
-        except Exception as e:
-            print(f"Erro ao buscar gêneros: {e}")
-            return []
+        sp = SpotifyService.get_client_by_user_id(user_id)
+        return sp.artist(artist_id).get('genres', [])
 
     @staticmethod
     def create_user_playlist(user, name: str, description: str, public: bool = True):
@@ -358,7 +359,6 @@ class SpotifyService:
 
                 user.update_tokens(new_token_info)
                 db.session.commit()
-                SpotifyService._client_cache.pop(user.spotify_id, None)
 
                 current_app.logger.info(
                     f"[spotify_refresh] token renovado com sucesso para user={user.id} | "

@@ -4,6 +4,10 @@ from app.extensions import db, cache
 from app.models import AlbumReview, TrackReview
 from app.exceptions import BusinessRuleError, ResourceNotFoundError
 from app.services.stats_service import StatsService
+from app.utils.cache_util import get_user_cache_version, bump_user_cache_version
+
+# Namespace da versão de cache das leituras que mudam quando o usuário escreve uma review
+REVIEWS_CACHE = 'reviews'
 
 class ReviewService:
     @staticmethod
@@ -64,11 +68,9 @@ class ReviewService:
 
         review.update_stats()
         db.session.commit()
+        bump_user_cache_version(user.id, REVIEWS_CACHE)
 
         StatsService.calculate_and_update_streak(user.id)
-
-        cache.delete_memoized(ReviewService._get_reviews_cached, str(user.id))
-        cache.delete_memoized(ReviewService.get_calendar_data, str(user.id))
 
         return review
 
@@ -123,9 +125,7 @@ class ReviewService:
             review.update_stats()
 
         db.session.commit()
-
-        cache.delete_memoized(ReviewService._get_reviews_cached, str(review.user_id))
-        cache.delete_memoized(ReviewService.get_calendar_data, str(review.user_id))
+        bump_user_cache_version(user.id, REVIEWS_CACHE)
 
         return review
 
@@ -140,18 +140,21 @@ class ReviewService:
 
         db.session.delete(review)
         db.session.commit()
+        bump_user_cache_version(user.id, REVIEWS_CACHE)
 
         StatsService.calculate_and_update_streak(user.id)
-
-        cache.delete_memoized(ReviewService._get_reviews_cached, str(review.user_id))
-        cache.delete_memoized(ReviewService.get_calendar_data, str(review.user_id))
 
         return True
 
     @staticmethod
-    @cache.memoize(timeout=120)
     def get_calendar_data(user_id, month, year, request_user_id=None):
         """Retorna reviews agrupadas por dia para o calendário (Já formatadas para JSON)."""
+        version = get_user_cache_version(user_id, REVIEWS_CACHE)
+        return ReviewService._get_calendar_cached(user_id, month, year, request_user_id, version)
+
+    @staticmethod
+    @cache.memoize(timeout=120)
+    def _get_calendar_cached(user_id, month, year, request_user_id, version):
         from sqlalchemy import extract
         
         # Constrói a Base da Busca
@@ -182,11 +185,12 @@ class ReviewService:
     def get_reviews(user_id, page=1, per_page=10, filters=None, request_user_id=None):
         """Retorna reviews paginadas para o histórico com filtros opcionais (Já formatadas)."""
         filters_tuple = tuple(sorted(filters.items())) if filters else None
-        return ReviewService._get_reviews_cached(user_id, page, per_page, filters_tuple, request_user_id)
+        version = get_user_cache_version(user_id, REVIEWS_CACHE)
+        return ReviewService._get_reviews_cached(user_id, page, per_page, filters_tuple, request_user_id, version)
 
     @staticmethod
     @cache.memoize(timeout=120)
-    def _get_reviews_cached(user_id, page, per_page, filters_tuple, request_user_id):
+    def _get_reviews_cached(user_id, page, per_page, filters_tuple, request_user_id, version):
         filters = dict(filters_tuple) if filters_tuple else None
 
         query = AlbumReview.query.filter_by(user_id=user_id)

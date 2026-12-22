@@ -55,7 +55,6 @@ class AuthService:
             user.spotify_account_id = account_id
 
         if user.spotify_id != spotify_id:
-            SpotifyService._client_cache.pop(user.spotify_id, None)
             user.spotify_id = spotify_id
 
         # Atualiza o nome (caso o usuário tenha mudado no Spotify)
