@@ -88,3 +88,17 @@ def test_erro_do_banco_no_login_nao_loga_os_tokens(client, test_db, monkeypatch,
     assert resposta.status_code == 401
     assert "Erro Auth" in saida
     assert "SEGREDO" not in saida
+
+
+def test_editar_notas_nao_muda_a_ordem_das_faixas(auth_client, gravar):
+    # Gravadas fora de ordem; dois discos repetem o número 1
+    review_id = gravar([(2, "c"), (1, "b"), (3, "d"), (1, "a")]).id
+    rota = f"/api/reviews/{review_id}"
+    antes = auth_client.get(rota).get_json()["data"]["tracks"]
+
+    resposta = auth_client.put(rota, json={"tracks": [{"id": antes[0]["id"], "userScore": 5}]})
+
+    esperado = ["Faixa a", "Faixa b", "Faixa c", "Faixa d"]
+    assert [t["track_name"] for t in antes] == esperado
+    assert [t["track_name"] for t in resposta.get_json()["data"]["tracks"]] == esperado
+    assert [t["track_name"] for t in auth_client.get(rota).get_json()["data"]["tracks"]] == esperado

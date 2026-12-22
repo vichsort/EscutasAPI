@@ -28,7 +28,12 @@ class AlbumReview(db.Model):
     tier = db.Column(db.String(20), default='C') # S, A, B, C, D, E
     
     # Relacionamento com as faixas
-    tracks = db.relationship('TrackReview', backref='album_review', lazy=True, cascade="all, delete-orphan")
+    # O número do disco não é gravado: em álbum com vários discos, as faixas de mesmo
+    # número ficam juntas, desempatadas pelo id do Spotify (ordem estável, não a do disco)
+    tracks = db.relationship(
+        'TrackReview', backref='album_review', lazy=True, cascade="all, delete-orphan",
+        order_by='(TrackReview.track_number, TrackReview.spotify_track_id, TrackReview.id)'
+    )
 
     artist_spotify_id = db.Column(db.String(100), db.ForeignKey('artists.spotify_artist_id'), nullable=True, index=True)
     album_spotify_id_fk = db.Column(db.String(100), db.ForeignKey('albums.spotify_album_id'), nullable=True, index=True)
