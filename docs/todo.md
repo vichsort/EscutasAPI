@@ -47,6 +47,9 @@ Observações:
 ### Já feito (branch `fix/limite-requisicoes` na API, ainda sem merge)
 - [x] P0 #1: limite global removido; limites por minuto só nas rotas sensíveis, por usuário (login por IP).
 
+### Já feito (branch `refactor/cache-padrao` na API, ainda sem merge)
+- [x] Frente A e P0 #2: padrão único de cache, com versão por usuário; biblioteca, calendário e progresso de platina atualizam na hora.
+
 ---
 
 ## Diagnóstico geral
@@ -67,14 +70,17 @@ As três frentes abaixo atacam as causas recorrentes de cache e de combinados en
 
 **Ordem sugerida:**
 1. ~~P0 #1 (limite global de requisições)~~: feito na API; falta a parte do front (P1 #10).
-2. **Frente A** (cache): resolve o P0 #2.
-3. **Frente C** (testes de contrato): escreva os testes primeiro; eles vão falhar e servir de lista de trabalho para a Frente B.
+2. ~~**Frente A** (cache): resolve o P0 #2~~: feito na branch `refactor/cache-padrao`, falta o merge.
+3. ~~**Frente C** (testes de contrato): escrever os testes~~: feito na branch `test/contrato-front-api`; os que falham são a lista de trabalho da Frente B e dos itens 11 a 23.
 4. **Frente B** (formato único): faça os testes da Frente C passarem.
 5. Os itens P0 a P3 que sobrarem.
 
 Cada frente vai numa branch própria (`refactor/cache-padrao`, `test/contrato-front-api`, `refactor/formato-resposta`).
 
-### Frente A: padrão único de cache
+### Frente A: [x] padrão único de cache (_feito em 22/12/2026_)
+
+- **Feito:** commit `6ff502c`, branch `refactor/cache-padrao`. Regras no docstring de `Escutasapi/app/utils/cache_util.py`; testes em `Escutasapi/tests/integrations/test_cache_invalidation_api.py` e `Escutasapi/tests/infrastructure/test_cache_util.py`. O inventário abaixo descreve o estado anterior à correção.
+- **Antes de produção:** configurar `REDIS_URL` se houver mais de um worker (sem ela, cada processo tem o próprio cache e a lista pode ficar velha por até 120 s nos outros).
 
 **Problema:** cada service usa `@cache.memoize` do seu jeito. O cache é pensado na hora de guardar, mas não na hora de limpar nem de montar a chave.
 
@@ -122,7 +128,24 @@ Cada frente vai numa branch própria (`refactor/cache-padrao`, `test/contrato-fr
 
 **Pronto quando:** os testes da Frente C passarem e nenhum controller devolver `datetime` sem passar pela serialização ISO.
 
-### Frente C: testes de contrato entre front e API
+### Frente C: testes de contrato entre front e API (_testes escritos em 22/12/2026; ficam prontos com a Frente B_)
+
+- **Feito:** `Escutasapi/tests/contract/`, branch `test/contrato-front-api` (criada a partir de `fix/limite-requisicoes`). Resultado: 107 passam e 56 falham, com as mesmas falhas sobre a `refactor/cache-padrao`. Todas as rotas que o front chama existem.
+- **Onde está cada falha:** 29 são da Frente B (tabela abaixo) e 27 são dos itens 11 a 23, achados ao estender os testes (`test_fluxo_*.py`) a login, artista, platinas, perfil, blog, wrapped, comentários e explorar.
+- **Lista de trabalho para a Frente B** (o que falha hoje):
+
+| Correção | Testes que falham |
+|---|---|
+| Datas em ISO 8601 com fuso (regra 1, P0 #3). O `joined_at` do `/api/me` já é ISO, mas sai **sem fuso** | `test_me`, `test_lista_de_reviews`, `test_calendario` e, junto com a linha de baixo, `test_criar_review`, `test_detalhes_da_review`, `test_editar_review` (2) |
+| `spotify_artist_id` preenchido na review (regra 2, P0 #5) | `test_review_devolve_o_artista_enviado` e os 4 da linha de cima |
+| Datas com fuso nos outros fluxos (regra 1) | `test_perfil`, `test_criar_rascunho`, `test_publicar`, `test_meus_posts` (2), `test_posts_publicos`, `test_ler_post_publicado`, `test_comentar`, `test_lista_de_comentarios`, `test_feed_global`. As listas de posts também precisam incluir `created_at`: hoje o rascunho aparece sem data |
+| `album_id` vira `spotify_album_id` na página do artista e no explorar (regra 2); mudar junto `ArtistsView.vue` e `DiscographyGrid.vue`. A página do artista também precisa devolver `artist.genres`, que o `ArtistHeader.vue` lê | `test_pagina_do_artista`, `test_albuns_em_alta`, `test_hall_da_fama` |
+| `artist_id` do álbum vira `spotify_artist_id` (regra 2); mudar junto o `drafts_store.js`, que lê `artist_id` | `test_detalhes_do_album` |
+| PUT aceita o id de faixa que a API devolve (regra 3, P1 #8) | `test_editar_nota_com_o_id_devolvido_pela_api` |
+| `sort_by`, `sort_order` e `is_private` com efeito (P1 #6) | `test_ordenacao` (3), `test_filtro_apenas_privadas` |
+| Parâmetro desconhecido devolve 400 (regra 4); fazer **depois** da linha de cima | `test_parametro_desconhecido_e_recusado` (2) |
+
+- **Sobre o `genre`:** o front não chega a mandá-lo. Ele existe no estado do `useLibrary.js`, mas nenhuma tela o preenche, e filtros nulos são removidos.
 
 **Problema:** a maior parte dos bugs foi front e API combinando coisas diferentes, sem nenhum teste capaz de perceber.
 
@@ -157,7 +180,8 @@ Cada frente vai numa branch própria (`refactor/cache-padrao`, `test/contrato-fr
 - **Prova:** 52 GETs seguidos em qualquer rota → as duas últimas respostas são 429.
 - **Pronto quando:** não houver limite global baixo. Mantenha limites específicos só nas rotas sensíveis (o `POST /reviews` já tem `5 per minute`), e de preferência por usuário (`get_jwt_identity`) em vez de por IP nas rotas autenticadas. Inclua um teste que faça mais de 50 requisições numa rota comum sem receber 429.
 
-### 2. Biblioteca e calendário não atualizam após criar, editar ou apagar uma review (_confirmado_)
+### 2. [x] Biblioteca e calendário não atualizam após criar, editar ou apagar uma review (_feito em 22/12/2026_)
+- **Feito:** commit `6ff502c`, branch `refactor/cache-padrao` (ver Frente A).
 - **Onde:** `Escutasapi/app/services/review_service.py`, nas chamadas `cache.delete_memoized(ReviewService._get_reviews_cached, str(user.id))` e `cache.delete_memoized(ReviewService.get_calendar_data, str(user.id))` (em `create_review`, `update_review` e `delete_review`).
 - **Causa:** com argumentos, o `delete_memoized` apaga só a chave **exatamente** com aqueles argumentos. As funções cacheadas têm mais parâmetros (`page, per_page, filters_tuple, request_user_id` / `month, year, request_user_id`), então a chave real nunca é apagada. O resultado fica velho por até 120 s. Uma review apagada continua na lista, e clicar nela dá 404 e manda o usuário para a home.
 - **Prova:** `GET /api/users/me/reviews` → `POST /api/reviews` → `GET` de novo continua com `total_items` 0. O mesmo acontece com `/api/users/me/calendar`.
@@ -216,6 +240,79 @@ Quebrado nos dois lados:
 
 ---
 
+## Achados em outros fluxos (22/12/2026)
+
+Os itens de API têm teste que falha em `Escutasapi/tests/contract/`. Os de front foram reproduzidos montando os componentes numa cópia temporária do projeto (o front não tem testes).
+
+**Graves: 11 a 17. Dados errados e casos de borda: 18 a 23.**
+
+### 11. O editor do blog nunca salva (front, _confirmado_)
+- **Onde:** `Escutas/src/views/blog/WriteView.vue`, `onEditorReady`: `postEditorRef.value.editor.value`.
+- **Causa:** o Vue já desembrulha o ref exposto pelo `PostEditor`, então o `.value` extra dá `undefined`. Sem editor, o `buildPayload` devolve `null` e "Salvar", "Publicar" e o autosave não fazem nada, sem avisar.
+- **Correção:** usar `postEditorRef.value.editor`. Testada na cópia: o salvar passa a chamar a API.
+- **Ao corrigir, atenção (lido no código, não reproduzido):** recarregar `/blog/write/<id>` perde o post, porque ele só vem do `blogStore.currentPost`. O editor abre vazio, e salvar sobrescreveria o texto original. Falta também uma rota para buscar o post por id.
+
+### 12. Post com menção é recusado pela API (front, _confirmado_)
+- **Onde:** `Escutas/src/components/blog/PostEditor.vue`, `Mention.configure`.
+- **Causa:** a extensão do tiptap só guarda `id` e `label`; `targetType`, `targetId`, `spotifyAlbumId` e `spotifyArtistId` são descartados. O front manda a menção sem `target_type`, que é obrigatório, e a API devolve 400. Hoje o item 11 esconde este.
+- **Correção sugerida:** `Mention.extend({ addAttributes() { ... } })` com esses atributos.
+- **Menção de faixa:** o link usa `mention.spotify_album_id`, que o front não envia e a API não guarda (precisa de coluna nova). Teste: `test_mencao_de_faixa_devolve_o_album`.
+
+### 13. O autor não consegue abrir o próprio rascunho
+- **Onde:** `Escutasapi/app/api/blog.py`, `get_post` (`public_only=True` sempre).
+- **Efeito:** o rascunho aparece em "Seus Posts", mas o clique dá 404 e volta para a lista. Os rascunhos do wrapped também ficam inacessíveis.
+- **Teste:** `test_autor_abre_o_proprio_rascunho` (o rascunho continua 404 para os outros).
+
+### 14. HTML perigoso no blog (XSS)
+- **Onde:** `Escutasapi/app/services/blog_service.py` grava o `content` como veio, e `PostView.vue` exibe com `v-html`. O `bleach` está no `requirements.txt`, mas não é usado.
+- **Efeito:** um post pode executar código no navegador de quem lê e roubar o token de login, que fica no `localStorage`.
+- **Correção sugerida:** limpar com `bleach` ao criar e editar, permitindo as tags do editor e o `span` das menções. Limpar também os posts já gravados.
+- **Teste:** `test_conteudo_perigoso_e_removido` (3).
+
+### 15. A busca mostra reviews privadas de outras pessoas
+- **Onde:** `Escutasapi/app/services/search_service.py`, consulta de `AlbumReview` sem filtro de `is_private`. Vale também para as branches de busca e de cache.
+- **Efeito:** a menção `@` revela o id e o nome do álbum. O conteúdo continua protegido.
+- **Teste:** `test_busca_nao_mostra_review_privada_de_outro_usuario`.
+- **Relacionado, a decidir:** o feed do explorar tem cache de 5 min, então uma review tornada privada pode continuar visível nele por esse tempo.
+
+### 16. O token do Spotify não é renovado em algumas rotas
+- **Onde:** `/api/artists/<id>/progress`, `/api/artists/<id>/discography`, `POST /api/reviews` e `/api/wrapped/generate-monthly` não têm `@ensure_spotify_token`, e o `get_client` promete renovar, mas não renova.
+- **Efeito:** com o token vencido, se for preciso ir ao Spotify, a página do artista dá 502, a review é salva sem gêneros (e a lista vazia fica 2 dias no cache) e o wrapped sai sem playlist, com link genérico.
+- **Teste:** `test_token_vencido_e_renovado` (2), `test_review_com_token_vencido_guarda_os_generos`, `test_wrapped_com_token_vencido_cria_a_playlist`.
+
+### 17. O link "Blog" do menu leva a uma página em branco (front, _confirmado_)
+- **Onde:** `Escutas/src/constants/link_constants.js` aponta para `/blog-home`, mas a rota é `/blog` (`blog-home` é o nome dela).
+
+### 18. Platinas desatualizadas ou com progresso errado
+- **Onde:** a medalha só é dada ou retirada em `ArtistService._handle_platinum_medal`, ao abrir a página do artista; `UserService.get_user_platinums` recalcula o progresso com outra regra.
+- **Efeito:** completar a discografia não dá a platina na hora; apagar a review não a tira; edição deluxe conta como outro álbum (100% na página, 50% nas platinas); avaliar o mesmo álbum duas vezes dá 200%.
+- **Teste:** `test_completar_a_discografia_da_a_platina`, `test_apagar_a_review_tira_a_platina`, `test_platina_e_pagina_do_artista_mostram_o_mesmo_progresso`, `test_avaliar_o_mesmo_album_duas_vezes_nao_passa_de_100_por_cento`.
+
+### 19. Reviews de tier E somem das estatísticas
+- **Onde:** `get_tier_distribution` em `Escutasapi/app/utils/stats_util.py` conta "F", mas o tier mais baixo é "E" (`app/constants.py` e front).
+- **Teste:** `test_estatisticas`, `test_distribuicao_por_tier_conta_todas_as_reviews`.
+
+### 20. A streak não zera sozinha
+- **Causa:** só é recalculada ao criar ou apagar review. Quem para de avaliar continua vendo a streak antiga.
+- **Teste:** `test_streak_zera_depois_de_dias_sem_avaliar`.
+
+### 21. Título automático do mês
+- Gênero de nome longo (ex.: "new wave of british heavy metal") passa dos 30 caracteres da coluna e dá erro 500. Teste: `test_titulo_automatico_com_genero_de_nome_longo`.
+- Falta uma vírgula em `MONTH_TITLE_PRESETS` (`app/constants.py`), o que gera "Intensivo de RockRock on fire". Teste: `test_modelo_de_titulo_cita_o_genero_uma_vez`.
+
+### 22. Wrapped (ainda sem tela no front)
+- O texto é Markdown, mas o blog exibe HTML: apareceriam `**` e `###`. Teste: `test_rascunho_do_wrapped_e_html`.
+- A nota sai como "10.0 / 5.0". O corte "4.0 ou mais" da playlist também parece pensado para uma escala de 0 a 5. Teste: `test_wrapped_mostra_a_nota_na_escala_de_0_a_10`.
+- Com álbum customizado no mês, o id `custom:` vai para o Spotify e dá erro 500. Teste: `test_wrapped_com_album_customizado` (a recusa do Spotify é simulada).
+
+### 23. Casos de borda na API
+- Autor sem `display_name` (o Spotify pode devolver nulo) derruba a listagem pública do blog inteira com 400. Teste: `test_blog_funciona_com_autor_sem_nome`.
+- Título sem letras latinas gera slug vazio, e o post não abre. Teste: `test_titulo_sem_letras_latinas_gera_slug`.
+- Editar post aceita título vazio e qualquer `status`. Teste: `test_edicao_invalida_e_recusada` (2).
+- `/api/users/<id>` com id que não é UUID dá 500 em vez de 404. Teste: `test_perfil_com_id_que_nao_e_uuid_devolve_404`.
+
+---
+
 ## P2: infraestrutura de testes
 
 O cache e o contrato entre front e API, que antes ficavam aqui, agora estão nas Frentes A e C.
@@ -228,6 +325,8 @@ O cache e o contrato entre front e API, que antes ficavam aqui, agora estão nas
 
 ## P3: menores
 
+- `Escutas/src/components/review/ReviewListItem.vue` lê `review.score`, mas a API devolve `average_score`: a nota nunca aparece na biblioteca em modo lista. Achado na Frente C; os testes de contrato não pegam, porque o erro está só no front.
+- `Escutas/src/stores/albums_store.js` (`submitCuration`) compara `currentAlbum.spotify_id`, que não existe (o campo é `id`): a tela não reflete o voto de curadoria na hora.
 - "Ouvindo agora" (`Escutas/src/views/HomeView.vue`) é carregado uma vez só, ao abrir a home; não atualiza quando a música muda.
 - `Escutas/src/views/review/CreateView.vue`: `AlbumDetailsSidebar` e `ReviewHeader` recebem `fullAlbum || tracks[0]`, e o fallback é uma faixa, não um álbum.
 - `HomeView.vue`: `onReviewSuccess` está vazio (sem toast nem atualização após publicar pelo modal).
