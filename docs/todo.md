@@ -92,8 +92,17 @@ Os itens de API têm teste que falha em `Escutasapi/tests/contract/`. Dados erra
 
 ### 22. Wrapped (ainda sem tela no front)
 - O texto é Markdown, mas o blog exibe HTML: apareceriam `**` e `###`. Teste: `test_rascunho_do_wrapped_e_html`.
-- A nota sai como "10.0 / 5.0". O corte "4.0 ou mais" da playlist também parece pensado para uma escala de 0 a 5. Teste: `test_wrapped_mostra_a_nota_na_escala_de_0_a_10`.
+- A nota sai como "10.0 / 5.0". Teste: `test_wrapped_mostra_a_nota_na_escala_de_0_a_10`.
 - Com álbum customizado no mês, o id `custom:` vai para o Spotify e dá erro 500. Teste: `test_wrapped_com_album_customizado` (a recusa do Spotify é simulada).
+- **Regra da playlist (definida pelo usuário):** a playlist do mês leva a **melhor faixa de cada álbum avaliado**, sem nota de corte, na ordem em que foram avaliados. Hoje a API pega a primeira faixa, e só dos álbuns com nota 4,0 ou mais. Exemplo, com um álbum por dia:
+
+  | Álbum | Notas das faixas | Faixa na playlist |
+  |---|---|---|
+  | A | 2, 5, 3 | A.2 |
+  | B | 5, 1, 2 | B.1 |
+  | C | 4, 3, 1 | C.1 |
+
+  Empate: a primeira faixa do álbum entre as empatadas. Faixa ignorada e álbum customizado (que não existe no Spotify) ficam de fora da playlist.
 
 ### 23. Casos de borda na API
 - `/api/users/<id>` com id que não é UUID dá 500 em vez de 404. Teste: `test_perfil_com_id_que_nao_e_uuid_devolve_404`.
@@ -114,7 +123,6 @@ Os itens de API têm teste que falha em `Escutasapi/tests/contract/`. Dados erra
 - `AlbumReview.query.get(...)` (legado no SQLAlchemy 2.0) em `app/api/reviews.py`; trocar por `db.session.get(...)`.
 - `Escutas/src/views/blog/WriteView.vue`: depois do primeiro salvamento, um post novo continua em `/blog/write` (recarregar abre o editor vazio, com o rascunho salvo na lista), e sair em menos de 1,5 s perde o último trecho digitado.
 - `SpotifyService.maybe_refresh_token` grava no log os 10 primeiros caracteres do refresh token.
-- Reviews criadas antes da onda 3 não têm o artista gravado e continuam sem o link. Dá para preencher por migration as que têm o álbum na tabela `albums`.
 - `AlbumReview.tracks` não tem `order_by`: a ordem das faixas pode mudar depois de editar notas.
 - `Escutas/src/components/layout/SidebarRecentReviews.vue` e `Escutas/src/stores/interaction_store.js` ainda tentam mais de um envelope de resposta.
 
