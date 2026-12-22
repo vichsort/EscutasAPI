@@ -1,121 +1,45 @@
-# Escutas: pendências encontradas na revisão de 22/12/2026
+# Escutas: pendências
 
-Lista do que foi encontrado revisando o fluxo real (ouvir → avaliar → enviar → ler → ver avaliações).
-Cada item diz **onde** está, **por que** acontece (causa raiz já confirmada), **como provar** e **quando está pronto**.
-Os itens marcados como _confirmado_ foram reproduzidos com teste automatizado contra Postgres.
+Achados da revisão de 22/12/2026 no fluxo real (ouvir → avaliar → enviar → ler → ver avaliações).
+Aqui fica só o que falta; o que já foi feito está resumido no fim, e os detalhes estão no histórico do git.
+Os itens marcados como _confirmado_ foram reproduzidos. A numeração é a original.
 
-Repositórios (cada um é um git separado, lado a lado na pasta `escuta/`):
-- `Escutasapi/`: API Flask + SQLAlchemy + Postgres (este arquivo está em `Escutasapi/docs/`)
+Repositórios, lado a lado na pasta `escuta/` (os caminhos abaixo são relativos a ela):
+- `Escutasapi/`: API Flask + SQLAlchemy + Postgres
 - `Escutas/`: front Vue 3 + Vite + Pinia
 
-Todos os caminhos abaixo são relativos à pasta `escuta/`, que contém os dois repositórios.
+## Ordem de trabalho
 
----
+Tudo é integrado na branch `integracao/correcoes` de cada repositório, ainda sem merge no `master`.
 
-## Antes de começar (leia)
-
-### Rodando os testes da API com segurança
-
-Os testes apagam as tabelas do banco que usam (`db.drop_all()`). Por isso só rodam com `TEST_DATABASE_URL`: sem ela, ou se ela apontar para o mesmo banco da `DATABASE_URL`, o pytest para antes de conectar (item 9).
-
-Use sempre um Postgres descartável:
-
-```bash
-docker run -d --rm --name escutas-test-pg -e POSTGRES_PASSWORD=t -e POSTGRES_DB=escutas_test -p 55432:5432 postgres:16-alpine
-cd Escutasapi
-TEST_DATABASE_URL=postgresql://postgres:t@localhost:55432/escutas_test python -m pytest -q
-docker stop escutas-test-pg
-```
-
-Estado em 22/12/2026: **106 testes passando** na branch `fix/busca-rapida`.
-
-Observações:
-- O limite `5 per minute` do `POST /api/reviews` acumula entre testes do mesmo módulo. Para testes que criam várias reviews, desligue com `limiter.enabled = False` num fixture.
-- O cache (`SimpleCache`) também persiste entre testes: use `cache.clear()` no início de testes que dependem dele.
-- O front não tem testes; valide com `npx vite build` em `Escutas/`.
-
-### Convenções
-- Uma branch por assunto, no padrão `fix/<assunto>` ou `feat/<assunto>`, criada a partir do `master`.
-- Commits seguem o `CLAUDE.md` do usuário: uma linha, conventional commits, sem corpo, sem `Co-Authored-By`.
-- Para cada bug: escreva primeiro o teste que falha e só depois corrija.
-
-### Já feito (branch `fix/busca-rapida` nos dois repositórios, ainda sem merge)
-- [x] Menção `@` no blog chamava `/search/quick`, rota que nunca existiu → agora usa `searchService.quickSearch` (`/api/search`).
-- [x] `test_busca_rapida_formata_dados_do_spotify_corretamente`: mock sem os `id` que o service passou a ler.
-- [x] `SearchService.quick_search`: um item malformado derrubava a busca inteira, e falhas do Spotify ficavam 5 min no cache. Agora só a resposta bruta do Spotify bem-sucedida vai para o cache, e cada item é montado isoladamente.
-
-### Já feito (branch `fix/limite-requisicoes` na API, ainda sem merge)
-- [x] P0 #1: limite global removido; limites por minuto só nas rotas sensíveis, por usuário (login por IP).
-
-### Já feito (branch `refactor/cache-padrao` na API, ainda sem merge)
-- [x] Frente A e P0 #2: padrão único de cache, com versão por usuário; biblioteca, calendário e progresso de platina atualizam na hora.
-
----
-
-## Diagnóstico geral
-
-Os problemas se agrupam em três causas recorrentes. Vale atacar as causas, não só os sintomas:
-
-1. **Front e API combinando coisas diferentes** (o grupo maior): nomes de campo diferentes, rotas e parâmetros que um lado manda e o outro ignora, formato de data.
-2. **Cache sem estratégia de invalidação e com chaves erradas**: memoize limpo com argumentos parciais, objetos na chave, cliente do Spotify cacheado por processo.
-3. **Data e fuso**: tudo é gravado e agregado em UTC, sem considerar o horário de Brasília.
-
-Não é preciso reescrever a API: as camadas (controllers / services / schemas) estão bem separadas, e as regras de negócio difíceis (platina, streak, sync de discografia, cota do Spotify) estão cobertas por testes.
-
----
-
-## Frentes estruturais
-
-As três frentes abaixo atacam as causas recorrentes de cache e de combinados entre front e API. Elas resolvem vários itens de uma vez e impedem que bugs do mesmo tipo voltem.
-
-**Ordem sugerida:**
-1. ~~P0 #1 (limite global de requisições)~~: feito na API; falta a parte do front (P1 #10).
-2. ~~**Frente A** (cache): resolve o P0 #2~~: feito na branch `refactor/cache-padrao`, falta o merge.
-3. ~~**Frente C** (testes de contrato): escrever os testes~~: feito na branch `test/contrato-front-api`; os que falham são a lista de trabalho da Frente B e dos itens 11 a 23.
-4. **Frente B** (formato único): faça os testes da Frente C passarem.
-5. Os itens P0 a P3 que sobrarem.
-
-Cada frente vai numa branch própria (`refactor/cache-padrao`, `test/contrato-front-api`, `refactor/formato-resposta`).
-
-### Frente A: [x] padrão único de cache (_feito em 22/12/2026_)
-
-- **Feito:** commit `6ff502c`, branch `refactor/cache-padrao`. Regras no docstring de `Escutasapi/app/utils/cache_util.py`; testes em `Escutasapi/tests/integrations/test_cache_invalidation_api.py` e `Escutasapi/tests/infrastructure/test_cache_util.py`. O inventário abaixo descreve o estado anterior à correção.
-- **Antes de produção:** configurar `REDIS_URL` se houver mais de um worker (sem ela, cada processo tem o próprio cache e a lista pode ficar velha por até 120 s nos outros).
-
-**Problema:** cada service usa `@cache.memoize` do seu jeito. O cache é pensado na hora de guardar, mas não na hora de limpar nem de montar a chave.
-
-**Regras a adotar** (escreva-as num docstring de `app/utils/cache_util.py` ou no README):
-1. **Na chave, só valores primitivos** (`str`, `int`, `bool`, tupla deles). Nunca objetos: cliente do Spotify (`sp`), `User`, models. O `repr` de um objeto inclui o endereço de memória, então a chave muda a cada processo ou a cada token renovado. O padrão certo já existe em `SpotifyService._get_now_playing_cached`: recebe o `user_id` e carrega o usuário e o cliente **dentro** da função.
-2. **Leitura que o usuário altera é invalidada por versão do usuário**, nunca com `delete_memoized` de argumentos parciais. Crie em `app/utils/cache_util.py`:
-   - `get_user_cache_version(user_id, namespace) -> int`, que lê `cache.get(f"ver:{namespace}:{user_id}")` (padrão 0);
-   - `bump_user_cache_version(user_id, namespace)`, que incrementa essa versão.
-
-   O método público lê a versão e a passa como argumento para a função memoizada; toda escrita (criar, editar ou apagar review) chama `bump_user_cache_version`. As entradas antigas expiram sozinhas pelo `timeout`.
-3. **Nunca cachear falha.** A função memoizada deve deixar a exceção subir (assim o memoize não guarda nada), e o tratamento ou fallback fica fora dela. Foi o que se fez em `SearchService._spotify_search` (branch `fix/busca-rapida`).
-4. **Separar dado estável de dado mutável.** Exemplo: os detalhes do álbum (nome, faixas) podem ficar 7 dias no cache; o veredito da curadoria (`is_canonical` com votos) não, e deve ser aplicado fora da função cacheada.
-5. **Nada de clientes com token em dicionário do processo.** `SpotifyService._client_cache` guarda o cliente com o `access_token` do momento; depois de renovar o token, `maybe_refresh_token` e `auth_service` só fazem `pop` no processo atual. Com mais de um worker (gunicorn), os outros ficam com o token vencido até reiniciar. Crie o cliente a cada uso (é barato) ou chaveie por `(spotify_id, access_token)`.
-
-**Inventário (todos os `@cache.memoize` em 22/12/2026):**
-
-| Função | Timeout | Problema |
+| Onda | Itens | Situação |
 |---|---|---|
-| `ReviewService._get_reviews_cached` | 120 s | invalidação com argumentos parciais (P0 #2) → regra 2 |
-| `ReviewService.get_calendar_data` | 120 s | idem (P0 #2) → regra 2 |
-| `AlbumService._search_albums_cached` | 1 h | `sp` na chave → regra 1 |
-| `AlbumService._get_album_details_cached` | 7 dias | `sp` na chave; curadoria congelada → regras 1 e 4 |
-| `ArtistService._search_artists_cached` | 1 h | `sp` na chave → regra 1 |
-| `ArtistService._get_platinum_progress_cached` | 1 h | `sp` **e** `user` na chave; nunca invalidado ao criar ou apagar review, então o progresso de platina do artista provavelmente fica desatualizado (a verificar) → regras 1 e 2 |
-| `SpotifyService._get_now_playing_cached` | 15 s | ok (modelo a seguir) |
-| `SpotifyService._get_suggestions_cached` | 10 min | ok |
-| `SpotifyService._get_user_top_artists_cached` | 10 min | ok |
-| `SpotifyService._get_artist_genres_cached` | 2 dias | ok |
-| `SearchService._spotify_search` | 5 min | ok (já corrigido) |
-| `ExploreService.get_trending_albums`, `get_global_feed`, `get_top_reviewers` | 5 min | sem invalidação; aceitável por ser global e com TTL curto |
-| `ExploreService.get_hall_of_fame` | 10 min | idem |
+| 1 | 9 | feita |
+| 2 | 11 a 17 e a parte de blog do 23 | em andamento |
+| 3 | Frente B, com 3, 5, 6 e 8 | |
+| 4 | 18 a 22 e o restante do 23 | |
+| 5 | 4, 10 e P3 | |
+| Fora do plano atual | 7 | |
 
-**Pronto quando:** todas as funções da tabela seguirem as regras; houver, para cada leitura que o usuário altera (lista, calendário, progresso de platina), um teste "escreve → lê → vê a mudança na hora", como dono e como visitante; e `SpotifyService._client_cache` não existir mais (ou estiver chaveado pelo token).
+## Como trabalhar
 
-### Frente B: formato único de resposta
+- **Testes da API:** os testes apagam as tabelas do banco que usam, por isso só rodam com `TEST_DATABASE_URL`, num Postgres descartável:
+
+  ```bash
+  docker run -d --rm --name escutas-test-pg -e POSTGRES_PASSWORD=t -e POSTGRES_DB=escutas_test -p 55432:5432 postgres:16-alpine
+  cd Escutasapi
+  TEST_DATABASE_URL=postgresql://postgres:t@localhost:55432/escutas_test python -m pytest -q
+  docker stop escutas-test-pg
+  ```
+- **Estado da integração antes da onda 2:** 249 testes passam e 56 falham. Todas as falhas são de `Escutasapi/tests/contract/` e correspondem aos itens abaixo.
+- **Estado entre testes:** o cache e os limites de requisição persistem entre testes do mesmo processo. Use `cache.clear()` e `limiter.enabled = False` quando atrapalharem.
+- **Front:** não tem testes; valide com `npx vite build` em `Escutas/`.
+- **Bugs:** primeiro o teste que falha, depois a correção. Não altere teste de contrato para fazê-lo passar.
+- **Branches e commits:** uma branch por assunto (`fix/<assunto>` ou `feat/<assunto>`); commits de uma linha, conventional commits, sem corpo e sem `Co-Authored-By`.
+
+---
+
+## Frente B: formato único de resposta
 
 **Problema:** front e API não seguem um formato comum. Cada um usa nomes e formatos diferentes para a mesma coisa, e parâmetros desconhecidos são ignorados em silêncio.
 
@@ -126,13 +50,7 @@ Cada frente vai numa branch própria (`refactor/cache-padrao`, `test/contrato-fr
 4. **Parâmetro desconhecido é erro, não silêncio.** Use `model_config = ConfigDict(extra='forbid')` nos schemas de query (`ReviewHistoryQuery`, `CalendarQuery`...), para que um parâmetro que a API não conhece devolva 400. Isso teria revelado o P1 #6 na hora. **Atenção:** o front já manda `sort_by`, `sort_order`, `genre` e `is_private`; implemente-os (P1 #6) ou pare de mandá-los **antes** de ligar o `forbid`, senão a biblioteca quebra.
 5. **Um envelope só.** As respostas já seguem `success_response` (`status`, `message`, `data`) e `paginated_response` (`data` + `meta.total_items`, `meta.total_pages`...). O front ainda tenta vários formatos (`Escutas/src/composables/useLibrary.js`: `responseData.items || responseData.data`, `total_items ?? meta?.total_items`...); deixe-o ler apenas o formato real.
 
-**Pronto quando:** os testes da Frente C passarem e nenhum controller devolver `datetime` sem passar pela serialização ISO.
-
-### Frente C: testes de contrato entre front e API (_testes escritos em 22/12/2026; ficam prontos com a Frente B_)
-
-- **Feito:** `Escutasapi/tests/contract/`, branch `test/contrato-front-api` (criada a partir de `fix/limite-requisicoes`). Resultado: 107 passam e 56 falham, com as mesmas falhas sobre a `refactor/cache-padrao`. Todas as rotas que o front chama existem.
-- **Onde está cada falha:** 29 são da Frente B (tabela abaixo) e 27 são dos itens 11 a 23, achados ao estender os testes (`test_fluxo_*.py`) a login, artista, platinas, perfil, blog, wrapped, comentários e explorar.
-- **Lista de trabalho para a Frente B** (o que falha hoje):
+**O que falha hoje** (`Escutasapi/tests/contract/`):
 
 | Correção | Testes que falham |
 |---|---|
@@ -145,48 +63,13 @@ Cada frente vai numa branch própria (`refactor/cache-padrao`, `test/contrato-fr
 | `sort_by`, `sort_order` e `is_private` com efeito (P1 #6) | `test_ordenacao` (3), `test_filtro_apenas_privadas` |
 | Parâmetro desconhecido devolve 400 (regra 4); fazer **depois** da linha de cima | `test_parametro_desconhecido_e_recusado` (2) |
 
-- **Sobre o `genre`:** o front não chega a mandá-lo. Ele existe no estado do `useLibrary.js`, mas nenhuma tela o preenche, e filtros nulos são removidos.
+**Sobre o `genre`:** o front não chega a mandá-lo. Ele existe no estado do `useLibrary.js`, mas nenhuma tela o preenche, e filtros nulos são removidos.
 
-**Problema:** a maior parte dos bugs foi front e API combinando coisas diferentes, sem nenhum teste capaz de perceber.
-
-**O que fazer:**
-1. **Pasta `Escutasapi/tests/contract/`** com um teste por resposta usada no fluxo principal. Cada teste faz a requisição real e confere **presença e tipo** de cada campo que o front lê. Levante os campos com `grep` no front (`Escutas/src`); por exemplo, a tela da review lê `id`, `user_id`, `spotify_album_id`, `spotify_artist_id`, `album_name`, `artist_name`, `cover_url`, `review_text`, `average_score`, `tier`, `created_at`, `is_private` e `tracks[].{id, track_name, track_number, score, is_ignored}`. Respostas a cobrir, no mínimo:
-   - `GET /api/me`
-   - `GET /api/me/now-playing`
-   - `GET /api/me/suggestions`
-   - `GET /api/albums/<id>`
-   - `POST /api/reviews`
-   - `GET /api/reviews/<id>`
-   - `PUT /api/reviews/<id>`
-   - `GET /api/users/me/reviews`
-   - `GET /api/users/me/calendar`
-   - `GET /api/search`
-2. **Formato de data:** um helper `assert_iso_datetime(valor)` usado em todo campo de data dos testes de contrato.
-3. **Rotas que o front chama precisam existir.** Um teste (ou script em `Escutasapi/scripts/`) que extrai as URLs chamadas em `Escutas/src` (`api.get/post/put/delete('...')`, trocando `${...}` por um valor qualquer) e confere cada uma contra `app.url_map` (combinação de método e caminho). Esse teste teria pegado o `/search/quick`. Como os dois repositórios ficam lado a lado, o teste pode ler `../Escutas/src` e ser pulado (`pytest.skip`) quando a pasta não existir.
-4. **Parâmetros que o front manda precisam ser aceitos.** Para cada tela com filtros (biblioteca), um teste que manda exatamente os parâmetros que o front manda e confere que eles têm efeito (cobre o P1 #6).
-
-**Pronto quando:** os testes existirem e passarem. Até lá, os que falharem são a lista de trabalho da Frente B.
+**Pronto quando:** os testes da tabela passarem e nenhum controller devolver `datetime` sem passar pela serialização ISO.
 
 ---
 
 ## P0: quebra o uso normal
-
-### 1. [x] Limite global de requisições derruba qualquer sessão (_feito em 22/12/2026_)
-- **Feito:** commit `c7d2e6e`, branch `fix/limite-requisicoes`. Sem limite global. Limites por minuto: criar review 5, comentar 30, votar 30, buscas (`/api/search`, `/api/albums/search`, `/api/artists/search`) 60 cada, todos por usuário; login (`/api/auth/callback`) 20 por IP. Testes em `Escutasapi/tests/integrations/test_rate_limit_api.py`.
-- **Falta no front:** debounce e tratamento do 429, ver P1 #10.
-- **Antes de produção:** configurar `REDIS_URL` se houver mais de um worker (sem ela, cada processo conta separado) e `ProxyFix` se a API estiver atrás de proxy (senão todos dividem a cota de login).
-- **Onde:** `Escutasapi/config.py`, `RATELIMIT_DEFAULT = "200 per day; 50 per hour"`, com `key_func=get_remote_address` em `app/extensions.py`.
-- **Causa:** o Flask-Limiter aplica esse limite a **todas** as rotas, por IP. Da 51ª requisição na mesma hora em diante, qualquer rota responde 429. Só a home já faz várias chamadas (`/me`, `/me/now-playing`, `/me/suggestions`...). Usuários atrás do mesmo NAT dividem a mesma cota.
-- **Prova:** 52 GETs seguidos em qualquer rota → as duas últimas respostas são 429.
-- **Pronto quando:** não houver limite global baixo. Mantenha limites específicos só nas rotas sensíveis (o `POST /reviews` já tem `5 per minute`), e de preferência por usuário (`get_jwt_identity`) em vez de por IP nas rotas autenticadas. Inclua um teste que faça mais de 50 requisições numa rota comum sem receber 429.
-
-### 2. [x] Biblioteca e calendário não atualizam após criar, editar ou apagar uma review (_feito em 22/12/2026_)
-- **Feito:** commit `6ff502c`, branch `refactor/cache-padrao` (ver Frente A).
-- **Onde:** `Escutasapi/app/services/review_service.py`, nas chamadas `cache.delete_memoized(ReviewService._get_reviews_cached, str(user.id))` e `cache.delete_memoized(ReviewService.get_calendar_data, str(user.id))` (em `create_review`, `update_review` e `delete_review`).
-- **Causa:** com argumentos, o `delete_memoized` apaga só a chave **exatamente** com aqueles argumentos. As funções cacheadas têm mais parâmetros (`page, per_page, filters_tuple, request_user_id` / `month, year, request_user_id`), então a chave real nunca é apagada. O resultado fica velho por até 120 s. Uma review apagada continua na lista, e clicar nela dá 404 e manda o usuário para a home.
-- **Prova:** `GET /api/users/me/reviews` → `POST /api/reviews` → `GET` de novo continua com `total_items` 0. O mesmo acontece com `/api/users/me/calendar`.
-- **Correção sugerida:** ver Frente A, regra 2. A solução mínima é guardar uma "versão" por usuário (`cache.get/set('reviews_ver:<user_id>')`), incluí-la na chave e incrementá-la a cada escrita. Também afeta visitantes, porque `request_user_id` faz parte da chave.
-- **Pronto quando:** os testes de criar, editar e apagar seguidos de GET (lista e calendário, como dono e como visitante) refletirem a mudança na hora.
 
 ### 3. A página da review mostra a data crua no lugar do ano (_confirmado_)
 - **Onde:** `Escutas/src/views/review/DetailsView.vue` (prop `album`, `release_date: review.created_at`), `Escutas/src/components/review/ReviewHeader.vue` (`releaseYear`) e `Escutas/src/utils/formatters.js` (`getReleaseYear` faz `split('-')[0]`).
@@ -240,11 +123,9 @@ Quebrado nos dois lados:
 
 ---
 
-## Achados em outros fluxos (22/12/2026)
+## Achados em outros fluxos
 
-Os itens de API têm teste que falha em `Escutasapi/tests/contract/`. Os de front foram reproduzidos montando os componentes numa cópia temporária do projeto (o front não tem testes).
-
-**Graves: 11 a 17. Dados errados e casos de borda: 18 a 23.**
+Os itens de API têm teste que falha em `Escutasapi/tests/contract/`. **Graves: 11 a 17. Dados errados e casos de borda: 18 a 23.**
 
 ### 11. O editor do blog nunca salva (front, _confirmado_)
 - **Onde:** `Escutas/src/views/blog/WriteView.vue`, `onEditorReady`: `postEditorRef.value.editor.value`.
@@ -270,10 +151,10 @@ Os itens de API têm teste que falha em `Escutasapi/tests/contract/`. Os de fron
 - **Teste:** `test_conteudo_perigoso_e_removido` (3).
 
 ### 15. A busca mostra reviews privadas de outras pessoas
-- **Onde:** `Escutasapi/app/services/search_service.py`, consulta de `AlbumReview` sem filtro de `is_private`. Vale também para as branches de busca e de cache.
+- **Onde:** `Escutasapi/app/services/search_service.py`, consulta de `AlbumReview` sem filtro de `is_private`.
 - **Efeito:** a menção `@` revela o id e o nome do álbum. O conteúdo continua protegido.
 - **Teste:** `test_busca_nao_mostra_review_privada_de_outro_usuario`.
-- **Relacionado, a decidir:** o feed do explorar tem cache de 5 min, então uma review tornada privada pode continuar visível nele por esse tempo.
+- **Decidido:** uma review que vira privada some na hora do explorar, que hoje tem cache de 5 a 10 min.
 
 ### 16. O token do Spotify não é renovado em algumas rotas
 - **Onde:** `/api/artists/<id>/progress`, `/api/artists/<id>/discography`, `POST /api/reviews` e `/api/wrapped/generate-monthly` não têm `@ensure_spotify_token`, e o `get_client` promete renovar, mas não renova.
@@ -313,17 +194,6 @@ Os itens de API têm teste que falha em `Escutasapi/tests/contract/`. Os de fron
 
 ---
 
-## P2: infraestrutura de testes
-
-O cache e o contrato entre front e API, que antes ficavam aqui, agora estão nas Frentes A e C.
-
-### 9. [x] Banco dos testes (_feito em 22/12/2026_)
-- **Feito:** commit `38c0ab7`, branch `integracao/correcoes`. Config `testing` em `Escutasapi/config.py`, que também ignora a `REDIS_URL`; testes em `Escutasapi/tests/infrastructure/test_banco_de_testes.py`.
-- Ajustar o `conftest.py` para que os testes **nunca** usem a `DATABASE_URL` de desenvolvimento: por exemplo, exigir `TEST_DATABASE_URL` e passar a config para o `create_app` antes de criar o engine. Remover o comentário que promete SQLite.
-- Documentar no README como rodar (Postgres descartável, como na seção "Antes de começar").
-
----
-
 ## P3: menores
 
 - `Escutas/src/components/review/ReviewListItem.vue` lê `review.score`, mas a API devolve `average_score`: a nota nunca aparece na biblioteca em modo lista. Achado na Frente C; os testes de contrato não pegam, porque o erro está só no front.
@@ -336,3 +206,18 @@ O cache e o contrato entre front e API, que antes ficavam aqui, agora estão nas
 - `Escutas/README.md` ainda é o template do Vite.
 - `GET /api/reviews/<id>` usa `verify_jwt_in_request(optional=True)`: um token **expirado** dá 401 mesmo em review pública.
 - `AlbumReview.query.get(...)` (legado no SQLAlchemy 2.0) em `app/api/reviews.py`; trocar por `db.session.get(...)`.
+
+---
+
+## Antes de produção
+
+- Configurar `REDIS_URL` se houver mais de um worker. Sem ela, cada processo tem o próprio cache (dados velhos por até 120 s nos outros) e conta os limites de requisição separadamente.
+- Configurar `ProxyFix` se a API estiver atrás de proxy. Sem ele, todos os usuários dividem a mesma cota de login.
+
+## Feito
+
+- [x] **1.** Limite global de requisições trocado por limites nas rotas sensíveis (`c7d2e6e`). A parte do front é o item 10.
+- [x] **2 e Frente A.** Padrão único de cache; biblioteca, calendário e progresso de platina atualizam na hora (`6ff502c`). As regras estão no docstring de `Escutasapi/app/utils/cache_util.py`.
+- [x] **Frente C.** Testes de contrato entre front e API (`ba9ef9f`).
+- [x] **9.** Testes nunca usam o banco nem o Redis de desenvolvimento (`38c0ab7`).
+- [x] **Busca rápida.** Item malformado não derruba a busca, e falha do Spotify não vai para o cache (`503ff55`); a menção `@` usa a rota certa (`95f43ee`, no front).
