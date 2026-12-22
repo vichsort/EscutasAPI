@@ -18,7 +18,7 @@ Tudo é integrado na branch `integracao/correcoes` de cada repositório, ainda s
 | 2 | 11 a 17 e a parte de blog do 23 | feita |
 | 3 | Frente B, com 3, 5, 6 e 8 | feita |
 | 4 | 18 a 22 e o restante do 23 | feita |
-| 5 | 4, 10 e P3 | 4 e 10 feitos |
+| 5 | 4, 10 e P3 | feita |
 | Fora do plano atual | 7 | |
 
 ## Como trabalhar
@@ -31,7 +31,7 @@ Tudo é integrado na branch `integracao/correcoes` de cada repositório, ainda s
   TEST_DATABASE_URL=postgresql://postgres:t@localhost:55432/escutas_test python -m pytest -q
   docker stop escutas-test-pg
   ```
-- **Estado da integração depois do item 4:** 426 testes passam e 0 falham.
+- **Estado da integração depois da onda 5:** 442 testes passam e 0 falham.
 - **Estado entre testes:** o cache e os limites de requisição persistem entre testes do mesmo processo. Use `cache.clear()` e `limiter.enabled = False` quando atrapalharem.
 - **Front:** não tem testes; valide com `npx vite build` em `Escutas/`.
 - **Bugs:** primeiro o teste que falha, depois a correção. Não altere teste de contrato para fazê-lo passar.
@@ -53,22 +53,13 @@ Tudo é integrado na branch `integracao/correcoes` de cada repositório, ainda s
 
 ## P3: menores
 
-- `Escutas/src/components/review/ReviewListItem.vue` lê `review.score`, mas a API devolve `average_score`: a nota nunca aparece na biblioteca em modo lista. Achado na Frente C; os testes de contrato não pegam, porque o erro está só no front.
-- `Escutas/src/stores/albums_store.js` (`submitCuration`) compara `currentAlbum.spotify_id`, que não existe (o campo é `id`): a tela não reflete o voto de curadoria na hora.
-- "Ouvindo agora" (`Escutas/src/views/HomeView.vue`) é carregado uma vez só, ao abrir a home; não atualiza quando a música muda.
-- `Escutas/src/views/review/CreateView.vue`: `AlbumDetailsSidebar` e `ReviewHeader` recebem `fullAlbum || tracks[0]`, e o fallback é uma faixa, não um álbum.
-- `HomeView.vue`: `onReviewSuccess` está vazio (sem toast nem atualização após publicar pelo modal).
-- `Escutas/src/views/SearchView.vue:34`: TODO de redirecionar para o slug do artista.
-- `Escutas/README.md` ainda é o template do Vite.
-- `GET /api/reviews/<id>` usa `verify_jwt_in_request(optional=True)`: um token **expirado** dá 401 mesmo em review pública.
-- `AlbumReview.query.get(...)` (legado no SQLAlchemy 2.0) em `app/api/reviews.py`; trocar por `db.session.get(...)`.
-- `Escutas/src/views/blog/WriteView.vue`: depois do primeiro salvamento, um post novo continua em `/blog/write` (recarregar abre o editor vazio, com o rascunho salvo na lista), e sair em menos de 1,5 s perde o último trecho digitado.
-- `SpotifyService.maybe_refresh_token` grava no log os 10 primeiros caracteres do refresh token.
-- `AlbumReview.tracks` não tem `order_by`: a ordem das faixas pode mudar depois de editar notas.
-- `Escutas/src/components/layout/SidebarRecentReviews.vue` e `Escutas/src/stores/interaction_store.js` ainda tentam mais de um envelope de resposta.
-- Voto de curadoria não reavalia as platinas na hora: a medalha só muda quando a pessoa abre a página do artista ou cria ou apaga uma review dele.
-- Wrapped: se a playlist é criada mas adicionar as faixas falha, o post aponta para uma playlist vazia ou incompleta.
-- Wrapped: em álbum com mais de um disco, o empate entre faixas pode escolher a errada, porque o número do disco não é gravado (precisa de coluna nova).
+- Voto de curadoria não reavalia as platinas na hora: a medalha só muda quando a pessoa abre a página do artista ou cria ou apaga uma review dele. Resolver quando houver tela para o voto.
+- Álbum com mais de um disco: o número do disco não é gravado (precisa de coluna nova). As faixas aparecem intercaladas (1, 1, 2, 2), e o empate do wrapped pode escolher a faixa errada.
+- A biblioteca e as "Recentes" da barra lateral usam a mesma lista (`currentReviews` em `Escutas/src/stores/users_store.js`): filtrar a biblioteca troca as recentes.
+- "Ouvindo agora" continua com esse título quando a música está pausada; a API já manda `is_playing`.
+- As sugestões da home ficam 10 minutos em cache e não tiram os álbuns já avaliados.
+- Editor do blog: sair de um post novo sem título perde o texto sem aviso (a API exige título), e fechar ou recarregar a aba em menos de 1,5 s perde o último trecho.
+- `VITE_APP_NAME` está em `Escutas/.env.example`, mas nenhum código lê.
 
 ---
 
@@ -132,3 +123,5 @@ As rotas `/api/users/<id>` são usadas, mas só com o próprio usuário: não h�
 - [x] **22.** Wrapped em HTML, na escala de 0 a 10 e com álbum customizado. A playlist leva a melhor faixa de cada álbum avaliado, sem nota de corte (`8a12639`).
 - [x] **4.** Calendário, streak, estatísticas, título do mês, wrapped e telas usam o dia de Brasília (`1673b5e`; front `6fe5379`).
 - [x] **10.** Menção `@` espera 300 ms e descarta busca antiga; 429 mostra um aviso só, tratado no `api_service.js`; título curto explica o erro (front `0a79771`, `b08dcc1`, `d028c2c`).
+- [x] **P3, API.** Token vencido não bloqueia review pública; tokens do Spotify fora do log; ordem das faixas estável; wrapped sem link quando a playlist falha (`52829ad`, `df092b8`, `4c648fb`, `7172236`, `ba536b7`).
+- [x] **P3, front.** Nota na biblioteca em lista, "Ouvindo agora" a cada 30 s, aviso após publicar review, clique no artista na busca, tela de review sem dados de faixa, editor do blog com URL de edição e gravação ao sair, README (`f7dcb60` a `4bf3cf0`).
