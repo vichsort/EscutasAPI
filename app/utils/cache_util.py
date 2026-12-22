@@ -14,6 +14,9 @@ Padrão de cache do projeto. Todo `@cache.memoize` segue estas regras:
    Spotify), e o mutável (votos da curadoria, reviews do usuário) é aplicado fora dela.
 5. Cliente com token não é guardado em memória do processo: `SpotifyService.get_client` cria um
    a cada uso.
+6. Leitura global (igual para todos, como o explorar) não tem versão por usuário: quando um
+   conteúdo deixa de ser público, limpe com `cache.delete_memoized(func)` SEM argumentos, que
+   apaga todas as entradas, depois do commit (ver `ExploreService.invalidate_public_reviews`).
 
 Com mais de um worker é preciso usar Redis (REDIS_URL): o SimpleCache é local a cada processo,
 então a nova versão não chegaria aos outros.

@@ -9,6 +9,7 @@ artists_bp = Blueprint('artists', __name__, url_prefix='/api/artists')
 
 @artists_bp.route('/<artist_id>/progress', methods=['GET'])
 @require_auth
+@ensure_spotify_token
 def get_platinum_progress(current_user, artist_id):
     """
     Calcula e retorna o progresso de Platina para o artista informado.
@@ -47,6 +48,7 @@ def search_artists(current_user):
 
 @artists_bp.route('/<string:artist_id>/discography', methods=['GET'])
 @require_auth
+@ensure_spotify_token
 def get_artist_discography(current_user, artist_id):
     """
     A 'Página do Artista'.

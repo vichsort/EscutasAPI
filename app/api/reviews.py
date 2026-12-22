@@ -1,5 +1,5 @@
 from flask import Blueprint, request
-from app.utils import success_response, require_auth
+from app.utils import success_response, require_auth, try_refresh_spotify_token
 from app.services import ReviewService
 from app.extensions import limiter
 from app.models import AlbumReview
@@ -11,6 +11,7 @@ reviews_bp = Blueprint('reviews', __name__, url_prefix='/api/reviews')
 @reviews_bp.route('', methods=['POST'])
 @require_auth
 @limiter.limit("5 per minute")
+@try_refresh_spotify_token
 def create_review(current_user):
     """
     Cria uma nova review completa.

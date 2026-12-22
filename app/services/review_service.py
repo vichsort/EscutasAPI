@@ -4,6 +4,7 @@ from app.extensions import db, cache
 from app.models import AlbumReview, TrackReview
 from app.exceptions import BusinessRuleError, ResourceNotFoundError
 from app.services.stats_service import StatsService
+from app.services.explore_service import ExploreService
 from app.utils.cache_util import get_user_cache_version, bump_user_cache_version
 
 # Namespace da versão de cache das leituras que mudam quando o usuário escreve uma review
@@ -84,6 +85,8 @@ class ReviewService:
         if not review:
             raise ResourceNotFoundError("Review não encontrada ou você não tem permissão para alterá-la.")
 
+        was_public = not review.is_private
+
         # Atualiza campos básicos
         if 'review_text' in payload:
             review.review_text = payload['review_text']
@@ -126,6 +129,8 @@ class ReviewService:
 
         db.session.commit()
         bump_user_cache_version(user.id, REVIEWS_CACHE)
+        if was_public and review.is_private:
+            ExploreService.invalidate_public_reviews()
 
         return review
 
@@ -138,9 +143,13 @@ class ReviewService:
         if not review:
             raise ResourceNotFoundError("Review não encontrada ou você não tem permissão para apagá-la.")
 
+        was_public = not review.is_private
+
         db.session.delete(review)
         db.session.commit()
         bump_user_cache_version(user.id, REVIEWS_CACHE)
+        if was_public:
+            ExploreService.invalidate_public_reviews()
 
         StatsService.calculate_and_update_streak(user.id)
 

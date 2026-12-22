@@ -2,6 +2,12 @@ import pytest
 from datetime import datetime
 from app.models import User, AlbumReview, BlogPost
 
+
+@pytest.fixture(autouse=True)
+def token_valido(user_mock, test_db):
+    user_mock.token_expires_at = 4102444800  # 01/01/2100: a rota não tenta renovar
+    test_db.session.commit()
+
 def test_gerar_wrapped_com_sucesso(auth_client, mock_spotify, test_db):
     """
     Testa o caminho feliz: o usuário tem reviews, o Spotify responde,

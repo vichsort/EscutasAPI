@@ -9,6 +9,20 @@ from app.utils import get_community_bubble
 class ExploreService:
 
     @staticmethod
+    def invalidate_public_reviews() -> None:
+        """
+        Limpa as leituras globais que dependem de reviews públicas. Chamar depois do commit
+        quando uma review pública vira privada ou é apagada.
+        """
+        for leitura in (
+            ExploreService.get_trending_albums,
+            ExploreService.get_hall_of_fame,
+            ExploreService.get_global_feed,
+            ExploreService.get_top_reviewers,
+        ):
+            cache.delete_memoized(leitura)
+
+    @staticmethod
     @cache.memoize(timeout=300) 
     def get_trending_albums(limit=10) -> list:
         """
