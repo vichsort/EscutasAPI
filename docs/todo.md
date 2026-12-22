@@ -17,7 +17,7 @@ Tudo é integrado na branch `integracao/correcoes` de cada repositório, ainda s
 | 1 | 9 | feita |
 | 2 | 11 a 17 e a parte de blog do 23 | feita |
 | 3 | Frente B, com 3, 5, 6 e 8 | feita |
-| 4 | 18 a 22 e o restante do 23 | |
+| 4 | 18 a 22 e o restante do 23 | feita |
 | 5 | 4, 10 e P3 | |
 | Fora do plano atual | 7 | |
 
@@ -31,7 +31,7 @@ Tudo é integrado na branch `integracao/correcoes` de cada repositório, ainda s
   TEST_DATABASE_URL=postgresql://postgres:t@localhost:55432/escutas_test python -m pytest -q
   docker stop escutas-test-pg
   ```
-- **Estado da integração depois da onda 3:** 359 testes passam e 13 falham. Todas as falhas são de `Escutasapi/tests/contract/` e correspondem aos itens abaixo.
+- **Estado da integração depois da onda 4:** 404 testes passam e 0 falham.
 - **Estado entre testes:** o cache e os limites de requisição persistem entre testes do mesmo processo. Use `cache.clear()` e `limiter.enabled = False` quando atrapalharem.
 - **Front:** não tem testes; valide com `npx vite build` em `Escutas/`.
 - **Bugs:** primeiro o teste que falha, depois a correção. Não altere teste de contrato para fazê-lo passar.
@@ -69,46 +69,6 @@ Tudo é integrado na branch `integracao/correcoes` de cada repositório, ainda s
 
 ---
 
-## Achados em outros fluxos
-
-Os itens de API têm teste que falha em `Escutasapi/tests/contract/`. Dados errados e casos de borda.
-
-### 18. Platinas desatualizadas ou com progresso errado
-- **Onde:** a medalha só é dada ou retirada em `ArtistService._handle_platinum_medal`, ao abrir a página do artista; `UserService.get_user_platinums` recalcula o progresso com outra regra.
-- **Efeito:** completar a discografia não dá a platina na hora; apagar a review não a tira; edição deluxe conta como outro álbum (100% na página, 50% nas platinas); avaliar o mesmo álbum duas vezes dá 200%.
-- **Teste:** `test_completar_a_discografia_da_a_platina`, `test_apagar_a_review_tira_a_platina`, `test_platina_e_pagina_do_artista_mostram_o_mesmo_progresso`, `test_avaliar_o_mesmo_album_duas_vezes_nao_passa_de_100_por_cento`.
-
-### 19. Reviews de tier E somem das estatísticas
-- **Onde:** `get_tier_distribution` em `Escutasapi/app/utils/stats_util.py` conta "F", mas o tier mais baixo é "E" (`app/constants.py` e front).
-- **Teste:** `test_estatisticas`, `test_distribuicao_por_tier_conta_todas_as_reviews`.
-
-### 20. A streak não zera sozinha
-- **Causa:** só é recalculada ao criar ou apagar review. Quem para de avaliar continua vendo a streak antiga.
-- **Teste:** `test_streak_zera_depois_de_dias_sem_avaliar`.
-
-### 21. Título automático do mês
-- Gênero de nome longo (ex.: "new wave of british heavy metal") passa dos 30 caracteres da coluna e dá erro 500. Teste: `test_titulo_automatico_com_genero_de_nome_longo`.
-- Falta uma vírgula em `MONTH_TITLE_PRESETS` (`app/constants.py`), o que gera "Intensivo de RockRock on fire". Teste: `test_modelo_de_titulo_cita_o_genero_uma_vez`.
-
-### 22. Wrapped (ainda sem tela no front)
-- O texto é Markdown, mas o blog exibe HTML: apareceriam `**` e `###`. Teste: `test_rascunho_do_wrapped_e_html`.
-- A nota sai como "10.0 / 5.0". Teste: `test_wrapped_mostra_a_nota_na_escala_de_0_a_10`.
-- Com álbum customizado no mês, o id `custom:` vai para o Spotify e dá erro 500. Teste: `test_wrapped_com_album_customizado` (a recusa do Spotify é simulada).
-- **Regra da playlist (definida pelo usuário):** a playlist do mês leva a **melhor faixa de cada álbum avaliado**, sem nota de corte, na ordem em que foram avaliados. Hoje a API pega a primeira faixa, e só dos álbuns com nota 4,0 ou mais. Exemplo, com um álbum por dia:
-
-  | Álbum | Notas das faixas | Faixa na playlist |
-  |---|---|---|
-  | A | 2, 5, 3 | A.2 |
-  | B | 5, 1, 2 | B.1 |
-  | C | 4, 3, 1 | C.1 |
-
-  Empate: a primeira faixa do álbum entre as empatadas. Faixa ignorada e álbum customizado (que não existe no Spotify) ficam de fora da playlist.
-
-### 23. Casos de borda na API
-- `/api/users/<id>` com id que não é UUID dá 500 em vez de 404. Teste: `test_perfil_com_id_que_nao_e_uuid_devolve_404`.
-
----
-
 ## P3: menores
 
 - `Escutas/src/components/review/ReviewListItem.vue` lê `review.score`, mas a API devolve `average_score`: a nota nunca aparece na biblioteca em modo lista. Achado na Frente C; os testes de contrato não pegam, porque o erro está só no front.
@@ -125,6 +85,9 @@ Os itens de API têm teste que falha em `Escutasapi/tests/contract/`. Dados erra
 - `SpotifyService.maybe_refresh_token` grava no log os 10 primeiros caracteres do refresh token.
 - `AlbumReview.tracks` não tem `order_by`: a ordem das faixas pode mudar depois de editar notas.
 - `Escutas/src/components/layout/SidebarRecentReviews.vue` e `Escutas/src/stores/interaction_store.js` ainda tentam mais de um envelope de resposta.
+- Voto de curadoria não reavalia as platinas na hora: a medalha só muda quando a pessoa abre a página do artista ou cria ou apaga uma review dele.
+- Wrapped: se a playlist é criada mas adicionar as faixas falha, o post aponta para uma playlist vazia ou incompleta.
+- Wrapped: em álbum com mais de um disco, o empate entre faixas pode escolher a errada, porque o número do disco não é gravado (precisa de coluna nova).
 
 ---
 
@@ -148,3 +111,7 @@ Os itens de API têm teste que falha em `Escutasapi/tests/contract/`. Dados erra
 - [x] **6.** Ordenação, filtro de privadas e tiers D e E na biblioteca (`4401e7c`, `807746e`; front `1d656b4`, `05d9e23`).
 - [x] **8.** Notas editadas pelo id que a API devolve; faixa inválida devolve 400 e nada é gravado (`24e5720`).
 - [x] **Autosave** desligado em post publicado (`57f6ffa`, no front).
+- [x] **18.** Platina dada e retirada na hora, com o mesmo progresso em todas as telas (`ecebb3f`).
+- [x] **20.** Streak zera sozinha na leitura (`dbf70ba`).
+- [x] **19, 21 e 23.** Tier E nas estatísticas (`8878ced`), título do mês em até 30 caracteres (`ccaf857`) e id inválido de usuário devolve 404 (`941341a`).
+- [x] **22.** Wrapped em HTML, na escala de 0 a 10 e com álbum customizado. A playlist leva a melhor faixa de cada álbum avaliado, sem nota de corte (`8a12639`).
