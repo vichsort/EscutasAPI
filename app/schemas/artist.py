@@ -34,7 +34,7 @@ class PlatinumTrophyOutput(BaseModel):
     artist_name: str
     artist_image_url: Optional[str] = None
     achieved_at: UtcDatetime
-    # Toda linha de UserPlatinum é uma platina conquistada
+    # Falso quando a discografia cresceu depois da conquista e ainda falta avaliar algum disco
     is_platinum: bool = True
     total_required: int = 0
     completed_count: int = 0

@@ -92,23 +92,22 @@ class ArtistService:
                 "image_url": artist.image_url,
                 "genres": artist.genres or []
             },
-            "albums": [
-                {
-                    "id": album.spotify_album_id,
-                    "clean_name": album.clean_name or clean_album_title(album.name),
-                    "cover_url": album.cover_url,
-                    "release_date": album.release_date,
-                    "is_canonical": album.is_canonical
-                } for album in albums_db
-            ]
+            "albums": [ArtistService._album_data(album) for album in albums_db]
         }
 
     @staticmethod
-    def _build_platinum_progress(user, discography: dict) -> dict:
-        """Cruza a discografia com os votos da comunidade e as reviews do usuário."""
-        albums = discography["albums"]
-        community_overrides = CurationService.get_community_overrides([a["id"] for a in albums])
+    def _album_data(album) -> dict:
+        return {
+            "id": album.spotify_album_id,
+            "clean_name": album.clean_name or clean_album_title(album.name),
+            "cover_url": album.cover_url,
+            "release_date": album.release_date,
+            "is_canonical": album.is_canonical
+        }
 
+    @staticmethod
+    def _required_albums(albums: list, community_overrides: dict) -> dict:
+        """Agrupa as edições pelo clean_name e devolve só os discos que contam para a platina."""
         canonical_discography = {}
 
         for album in albums:
@@ -128,54 +127,103 @@ class ArtistService:
                 if is_canonical:
                     canonical_discography[clean_name]["is_canonical"] = True
 
-        required_albums = {
+        return {
             name: data for name, data in canonical_discography.items()
             if data["is_canonical"]
         }
 
-        all_required_version_ids = []
-        for data in required_albums.values():
-            all_required_version_ids.extend(data["versions"])
+    @staticmethod
+    def _reviewed_album_ids(user_id, album_ids: list) -> set:
+        """IDs dos álbuns da lista que o usuário já avaliou."""
+        rows = db.session.query(AlbumReview.spotify_album_id).filter(
+            AlbumReview.user_id == user_id,
+            AlbumReview.spotify_album_id.in_(album_ids)
+        ).distinct()
+        return {album_id for (album_id,) in rows}
 
-        user_reviews = AlbumReview.query.filter(
-            AlbumReview.user_id == user.id,
-            AlbumReview.spotify_album_id.in_(all_required_version_ids)
-        ).all()
+    @staticmethod
+    def _is_completed(data: dict, reviewed_ids: set) -> bool:
+        """Avaliar qualquer edição completa o disco."""
+        return any(vid in reviewed_ids for vid in data["versions"])
 
-        reviewed_spotify_ids = {r.spotify_album_id for r in user_reviews}
+    @staticmethod
+    def _progress_stats(required_albums: dict, reviewed_ids: set) -> dict:
+        total_required = len(required_albums)
+        completed_count = sum(
+            ArtistService._is_completed(data, reviewed_ids) for data in required_albums.values()
+        )
+        return {
+            "total_required": total_required,
+            "completed_count": completed_count,
+            "percentage": round((completed_count / total_required) * 100) if total_required > 0 else 0,
+            "is_platinum": total_required > 0 and completed_count == total_required
+        }
+
+    @staticmethod
+    def get_progress_stats(user_id, artist_ids: list) -> dict:
+        """
+        Progresso do usuário em vários artistas, em lote e só com dados do banco (sem Spotify).
+        Mesma regra da página do artista. Artista sem álbum no banco fica fora do resultado.
+        """
+        albums_per_artist = {}
+        for album in Album.query.filter(Album.artist_spotify_id.in_(artist_ids)).all():
+            albums_per_artist.setdefault(album.artist_spotify_id, []).append(ArtistService._album_data(album))
+
+        album_ids = [a["id"] for albums in albums_per_artist.values() for a in albums]
+        community_overrides = CurationService.get_community_overrides(album_ids)
+        reviewed_ids = ArtistService._reviewed_album_ids(user_id, album_ids)
+
+        return {
+            artist_id: ArtistService._progress_stats(
+                ArtistService._required_albums(albums, community_overrides), reviewed_ids
+            )
+            for artist_id, albums in albums_per_artist.items()
+        }
+
+    @staticmethod
+    def _build_platinum_progress(user, discography: dict) -> dict:
+        """Cruza a discografia com os votos da comunidade e as reviews do usuário."""
+        album_ids = [a["id"] for a in discography["albums"]]
+        required_albums = ArtistService._required_albums(
+            discography["albums"], CurationService.get_community_overrides(album_ids)
+        )
+        reviewed_ids = ArtistService._reviewed_album_ids(user.id, album_ids)
 
         progress_list = []
-        completed_count = 0
 
         for clean_name, data in required_albums.items():
-            is_completed = any(vid in reviewed_spotify_ids for vid in data["versions"])
-            if is_completed:
-                completed_count += 1
-
             progress_list.append({
                 "spotify_album_id": data["versions"][0],
                 "clean_name": clean_name,
                 "cover_url": data["cover_url"],
                 "release_date": data["release_date"][:4],
-                "is_completed": is_completed
+                "is_completed": ArtistService._is_completed(data, reviewed_ids)
             })
 
         progress_list.sort(key=lambda x: x['release_date'], reverse=True)
 
-        total_required = len(required_albums)
-        percentage = round((completed_count / total_required) * 100) if total_required > 0 else 0
-        is_platinum = (total_required > 0) and (completed_count == total_required)
-
         return {
             "artist": discography["artist"],
-            "stats": {
-                "total_required": total_required,
-                "completed_count": completed_count,
-                "percentage": percentage,
-                "is_platinum": is_platinum
-            },
+            "stats": ArtistService._progress_stats(required_albums, reviewed_ids),
             "discography": progress_list
         }
+
+    @staticmethod
+    def refresh_platinum_medal(user, spotify_album_id: str):
+        """
+        Reavalia a medalha do artista do álbum depois que uma review é criada ou apagada.
+        Usa só o banco; sem a discografia completa sincronizada não dá para afirmar nada.
+        """
+        artist = Artist.query.join(Album, Album.artist_spotify_id == Artist.spotify_artist_id)\
+            .filter(Album.spotify_album_id == spotify_album_id).first()
+        if not artist or not artist.discography_synced_at:
+            return
+
+        artist_id = artist.spotify_artist_id
+        ArtistService._handle_platinum_medal(user, artist_id, {
+            "artist": {"name": artist.name, "image_url": artist.image_url},
+            "stats": ArtistService.get_progress_stats(user.id, [artist_id])[artist_id]
+        })
 
     @staticmethod
     def _handle_platinum_medal(user, artist_id: str, result: dict):

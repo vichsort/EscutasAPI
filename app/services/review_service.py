@@ -7,6 +7,7 @@ from app.exceptions import BusinessRuleError, ResourceNotFoundError
 from app.services.spotify_service import SpotifyService
 from app.services.spotify_sync_service import SpotifySyncService
 from app.services.stats_service import StatsService
+from app.services.artist_service import ArtistService
 from app.services.explore_service import ExploreService
 from app.utils.cache_util import get_user_cache_version, bump_user_cache_version
 
@@ -70,8 +71,18 @@ class ReviewService:
         bump_user_cache_version(user.id, REVIEWS_CACHE)
 
         StatsService.calculate_and_update_streak(user.id)
+        ReviewService._refresh_medal(user, final_album_id)
 
         return review
+
+    @staticmethod
+    def _refresh_medal(user, album_id):
+        """A medalha é complementar: a review já foi salva ou apagada, e uma falha aqui só vai para o log."""
+        try:
+            ArtistService.refresh_platinum_medal(user, album_id)
+        except Exception as e:
+            db.session.rollback()
+            current_app.logger.warning(f"[review_medal] falha ao reavaliar a platina de {album_id}: {e!r}")
 
     @staticmethod
     def _resolve_artist(user, artist_id):
@@ -163,6 +174,7 @@ class ReviewService:
             raise ResourceNotFoundError("Review não encontrada ou você não tem permissão para apagá-la.")
 
         was_public = not review.is_private
+        album_id = review.spotify_album_id
 
         db.session.delete(review)
         db.session.commit()
@@ -171,6 +183,7 @@ class ReviewService:
             ExploreService.invalidate_public_reviews()
 
         StatsService.calculate_and_update_streak(user.id)
+        ReviewService._refresh_medal(user, album_id)
 
         return True
 
