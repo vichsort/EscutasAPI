@@ -1,6 +1,7 @@
 from sqlalchemy import extract, func, desc
 from app.models import AlbumReview, UserPlatinum
 from app.extensions import db
+from app.constants import TIER_THRESHOLDS
 
 #  - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 #  - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
@@ -36,7 +37,7 @@ def calculate_average_score(user_id: str, is_public_view: bool, db_session) -> f
     return round(result, 2) if result else 0.0
 
 def get_tier_distribution(user_id: str, is_public_view: bool, db_session) -> dict:
-    """Calcula a distribuição de Tiers (S, A, B, C, D, F) para os gráficos."""
+    """Calcula a distribuição de Tiers (S a E) para os gráficos."""
     query = db_session.query(
         AlbumReview.tier, 
         func.count(AlbumReview.id)
@@ -47,7 +48,7 @@ def get_tier_distribution(user_id: str, is_public_view: bool, db_session) -> dic
         
     results = query.group_by(AlbumReview.tier).all()
     
-    tier_dict = {"S": 0, "A": 0, "B": 0, "C": 0, "D": 0, "F": 0}
+    tier_dict = {threshold["tier"]: 0 for threshold in TIER_THRESHOLDS}
     for tier, count in results:
         if tier in tier_dict:
             tier_dict[tier] = count
@@ -126,20 +127,35 @@ def get_monthly_summary(user_id, month: int, year: int, db_session) -> dict:
         AlbumReview.created_at.desc()
     ).first()
 
-    # O que vai tocar?
-    # Pegamos todos os álbuns que receberam nota maior ou igual a 4.0
-    top_reviews = base_query.filter(AlbumReview.average_score >= 4.0).all()
-    top_album_ids = [review.spotify_album_id for review in top_reviews]
-
     return {
         "month": month,
         "year": year,
         "total_reviews": total_reviews,
         "average_rating": avg_rating,
-        "best_album_id": best_review.spotify_album_id if best_review else None,
-        "best_rating": best_review.average_score if best_review else None, # AQUI
-        "top_album_ids": top_album_ids
+        "best_review": best_review,
+        # O que vai tocar? A melhor faixa de cada álbum, na ordem das avaliações
+        "playlist_track_ids": _best_track_ids(base_query.order_by(AlbumReview.created_at.asc()).all())
     }
+
+def _best_track_ids(reviews: list) -> list:
+    """
+    A faixa de maior nota de cada review, sem nota de corte e sem repetir faixa.
+    Empate: a de menor número. Ficam de fora as ignoradas e os álbuns
+    customizados, que não existem no Spotify.
+    """
+    track_ids = []
+    for review in reviews:
+        if review.spotify_album_id.startswith('custom:'):
+            continue
+        candidates = [
+            track for track in review.tracks
+            if not track.is_ignored and track.score is not None and track.spotify_track_id
+        ]
+        if candidates:
+            best = min(candidates, key=lambda track: (-track.score, track.track_number))
+            track_ids.append(best.spotify_track_id)
+
+    return list(dict.fromkeys(track_ids))
 
 # para o explore/bubble
 def get_community_bubble(user_id: str, db_session, limit: int = 5):

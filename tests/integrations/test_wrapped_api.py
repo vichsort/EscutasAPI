@@ -1,6 +1,6 @@
 import pytest
 from datetime import datetime
-from app.models import User, AlbumReview, BlogPost
+from app.models import User, AlbumReview, BlogPost, TrackReview
 
 
 @pytest.fixture(autouse=True)
@@ -36,6 +36,9 @@ def test_gerar_wrapped_com_sucesso(auth_client, mock_spotify, test_db):
         average_score=3.5,
         created_at=datetime(2026, 4, 20)
     )
+    # A playlist leva a melhor faixa de cada álbum: sem faixas não há playlist
+    r1.tracks = [TrackReview(spotify_track_id="getlucky123", track_name="Get Lucky", track_number=1, score=10.0)]
+    r2.tracks = [TrackReview(spotify_track_id="faixa_mediana", track_name="Faixa", track_number=1, score=7.0)]
     test_db.session.add_all([r1, r2])
     test_db.session.commit()
 
