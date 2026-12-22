@@ -2,7 +2,7 @@ from flask import Blueprint, request
 from app.services import WrappedService
 from app.utils import success_response, error_response, require_auth, ensure_spotify_token
 from app.exceptions import BusinessRuleError
-from datetime import datetime
+from app.utils.date_util import now_brasilia
 
 wrapped_bp = Blueprint('wrapped', __name__, url_prefix='/api/wrapped')
 
@@ -19,7 +19,7 @@ def generate_monthly_wrapped(current_user):
     data = request.get_json() or {}
     
     # Se o Front-end não mandar o mês/ano, assumimos o mês atual por padrão
-    hoje = datetime.now()
+    hoje = now_brasilia()
     month = data.get('month', hoje.month)
     year = data.get('year', hoje.year)
 

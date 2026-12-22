@@ -2,6 +2,7 @@ from pydantic import BaseModel, AliasChoices, Field, ConfigDict, UUID4, field_va
 from typing import List, Literal, Optional
 from datetime import datetime, timezone
 from app.serialization import UtcDatetime
+from app.utils.date_util import brasilia_day_to_utc
 
 class TrackInput(BaseModel):
     id: Optional[str] = None
@@ -34,15 +35,23 @@ class ReviewCreate(BaseModel):
     @field_validator('listened_date', mode='before')
     @classmethod
     def parse_brazilian_date(cls, v):
-        """Pega a string 'dd/mm/yyyy' do Frontend e cospe um objeto datetime"""
+        """
+        Aceita 'dd/mm/yyyy' (um dia em Brasília) ou ISO com fuso (o instante exato).
+        ISO sem fuso é recusado: não dá para saber de que dia se trata.
+        """
         if not v:
             return datetime.now(timezone.utc)
         if isinstance(v, str):
             try:
-                parsed = datetime.strptime(v, "%d/%m/%Y")
-                return parsed.replace(tzinfo=timezone.utc)
+                return brasilia_day_to_utc(datetime.strptime(v, "%d/%m/%Y").date())
             except ValueError:
-                raise ValueError("Formato de data inválido. Use dd/mm/yyyy.")
+                pass
+            try:
+                parsed = datetime.fromisoformat(v)
+            except ValueError:
+                parsed = None
+            if parsed is None or parsed.tzinfo is None:
+                raise ValueError("Formato de data inválido. Use dd/mm/yyyy ou ISO 8601 com fuso.")
         return v
 
     @model_validator(mode='after')

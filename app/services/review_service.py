@@ -10,6 +10,7 @@ from app.services.stats_service import StatsService
 from app.services.artist_service import ArtistService
 from app.services.explore_service import ExploreService
 from app.utils.cache_util import get_user_cache_version, bump_user_cache_version
+from app.utils.date_util import in_brasilia_month, to_brasilia
 
 # Namespace da versão de cache das leituras que mudam quando o usuário escreve uma review
 REVIEWS_CACHE = 'reviews'
@@ -189,20 +190,17 @@ class ReviewService:
 
     @staticmethod
     def get_calendar_data(user_id, month, year, request_user_id=None):
-        """Retorna reviews agrupadas por dia para o calendário (Já formatadas para JSON)."""
+        """Retorna reviews agrupadas por dia (de Brasília) para o calendário (Já formatadas para JSON)."""
         version = get_user_cache_version(user_id, REVIEWS_CACHE)
         return ReviewService._get_calendar_cached(user_id, month, year, request_user_id, version)
 
     @staticmethod
     @cache.memoize(timeout=120)
     def _get_calendar_cached(user_id, month, year, request_user_id, version):
-        from sqlalchemy import extract
-        
         # Constrói a Base da Busca
         query = AlbumReview.query.filter(
             AlbumReview.user_id == user_id,
-            extract('month', AlbumReview.created_at) == month,
-            extract('year', AlbumReview.created_at) == year
+            in_brasilia_month(AlbumReview.created_at, month, year)
         )
 
         # Aplica o Filtro de Privacidade se for um visitante
@@ -214,7 +212,7 @@ class ReviewService:
         
         calendar = {}
         for review in reviews:
-            day = str(review.created_at.day)
+            day = str(to_brasilia(review.created_at).day)
             if day not in calendar:
                 calendar[day] = []
             

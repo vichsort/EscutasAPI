@@ -1,7 +1,8 @@
-from sqlalchemy import extract, func, desc
+from sqlalchemy import func, desc
 from app.models import AlbumReview, UserPlatinum
 from app.extensions import db
 from app.constants import TIER_THRESHOLDS
+from app.utils.date_util import brasilia_date, in_brasilia_month
 
 #  - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 #  - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
@@ -73,14 +74,13 @@ def get_top_artists(user_id: str, is_public_view: bool, db_session, limit: int =
 # calculate_and_update_streak - - - - - - - - - - - - - - - -
 def get_user_review_dates(user_id: str, db_session) -> list:
     """
-    Busca todas as datas únicas (ignorando horas) em que o usuário 
+    Busca todas as datas únicas (dias de Brasília) em que o usuário 
     fez reviews, ordenadas da mais recente para a mais antiga.
     """
-    dates_query = db_session.query(
-        func.cast(AlbumReview.created_at, db.Date) 
-    ).filter(
+    day = brasilia_date(AlbumReview.created_at)
+    dates_query = db_session.query(day).filter(
         AlbumReview.user_id == user_id
-    ).distinct().order_by(desc(func.cast(AlbumReview.created_at, db.Date))).all()
+    ).distinct().order_by(desc(day)).all()
 
     # Retorna uma lista limpa de objetos date do Python
     # Ex: [date(2023, 10, 20), date(2023, 10, 19)]
@@ -99,8 +99,7 @@ def get_monthly_summary(user_id, month: int, year: int, db_session) -> dict:
     # Tudo que o usuário fez no mês e ano específicos
     base_query = db_session.query(AlbumReview).filter(
         AlbumReview.user_id == user_id,
-        extract('month', AlbumReview.created_at) == month,
-        extract('year', AlbumReview.created_at) == year
+        in_brasilia_month(AlbumReview.created_at, month, year)
     )
 
     # Quantos álbuns ouviu?
@@ -114,8 +113,7 @@ def get_monthly_summary(user_id, month: int, year: int, db_session) -> dict:
     # O func.avg pede pro próprio PostgreSQL calcular a média, poupando a memória do servidor Python
     avg_rating_query = db_session.query(func.avg(AlbumReview.average_score)).filter(
         AlbumReview.user_id == user_id,
-        extract('month', AlbumReview.created_at) == month,
-        extract('year', AlbumReview.created_at) == year
+        in_brasilia_month(AlbumReview.created_at, month, year)
     ).scalar()
     
     avg_rating = round(avg_rating_query, 2) if avg_rating_query else 0.0

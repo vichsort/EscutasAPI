@@ -3,7 +3,8 @@ from app.extensions import db
 from app.utils import count_user_reviews, count_user_platinums, calculate_average_score, get_tier_distribution, get_top_artists, get_user_review_dates
 from app.services.spotify_service import SpotifyService
 from app.services.artist_service import ArtistService
-from datetime import date, timedelta
+from app.utils.date_util import now_brasilia
+from datetime import timedelta
 
 class StatsService:
 
@@ -83,7 +84,7 @@ class StatsService:
             db.session.commit()
             return 0
 
-        today = date.today()
+        today = now_brasilia().date()
         yesterday = today - timedelta(days=1)
 
         # verifica se a streak ainda está viva

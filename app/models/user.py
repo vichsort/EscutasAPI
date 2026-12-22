@@ -1,5 +1,5 @@
 from app.extensions import db
-from datetime import date, datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone
 from sqlalchemy.dialects.postgresql import UUID
 import uuid
 
@@ -32,10 +32,11 @@ class User(db.Model):
         if not self.current_streak:
             return 0
         from app.models.review import AlbumReview
-        last_review = db.session.query(db.func.max(db.cast(AlbumReview.created_at, db.Date)))\
+        from app.utils.date_util import brasilia_date, now_brasilia
+        last_review = db.session.query(db.func.max(brasilia_date(AlbumReview.created_at)))\
             .filter(AlbumReview.user_id == self.id).scalar()
         # Mesmo "hoje" de StatsService.calculate_and_update_streak
-        if not last_review or last_review < date.today() - timedelta(days=1):
+        if not last_review or last_review < now_brasilia().date() - timedelta(days=1):
             return 0
         return self.current_streak
 

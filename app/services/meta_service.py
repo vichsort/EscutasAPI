@@ -2,6 +2,7 @@ from app.extensions import db
 from app.models import MonthlyMeta, AlbumReview
 from app.exceptions import BusinessRuleError
 from app.utils import generate_monthly_title
+from app.utils.date_util import in_brasilia_month
 from app.constants import MONTH_TITLE_MAX_LENGTH
 
 class MetaService:
@@ -45,11 +46,9 @@ class MetaService:
         e gera um título automático.
         """
         # Procura todas as reviews do utilizador naquele mês/ano
-        from sqlalchemy import extract
         reviews = AlbumReview.query.filter(
             AlbumReview.user_id == user_id,
-            extract('month', AlbumReview.created_at) == month,
-            extract('year', AlbumReview.created_at) == year
+            in_brasilia_month(AlbumReview.created_at, month, year)
         ).all()
 
         if not reviews:
