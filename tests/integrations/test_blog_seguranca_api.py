@@ -157,6 +157,14 @@ def test_slug_nao_colide_com_a_rota_my_posts(auth_client, criar, extra):
     assert auth_client.get(f"/api/blog/{post['slug']}").get_json()["data"]["id"] == post["id"]
 
 
+def test_slug_nao_colide_com_o_editor_do_front(auth_client, criar):
+    # /blog/write é o editor (router/index.js)
+    post = criar(title="Write")
+
+    assert post["slug"] != "write"
+    assert auth_client.get(f"/api/blog/{post['slug']}").get_json()["data"]["id"] == post["id"]
+
+
 # --- Edição e autor ---
 
 @pytest.mark.parametrize("alteracao", [

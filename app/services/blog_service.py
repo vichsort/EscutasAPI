@@ -5,8 +5,9 @@ from app.exceptions import ResourceNotFoundError, AuthorizationError
 from app.schemas import PostCreate, PostUpdate, BlogPostDetail, PaginatedBlogPostResponse, BlogPostList
 from app.utils import generate_unique_slug, sanitize_post_html, sync_post_mentions
 
-# Rotas fixas de /api/blog que um post com o mesmo slug esconderia
-RESERVED_SLUGS = ('my-posts',)
+# Rotas fixas que impediriam de abrir um post com o mesmo slug:
+# /api/blog/my-posts (API) e /blog/write (editor do front)
+RESERVED_SLUGS = ('my-posts', 'write')
 
 class BlogService:
     @staticmethod
