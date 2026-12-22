@@ -20,7 +20,7 @@ def quick_search(current_user):
     if len(query) < 2:
         return success_response(data=[])
 
-    results = SearchService.quick_search(query=query, limit_per_type=limit)
+    results = SearchService.quick_search(query=query, user_id=current_user.id, limit_per_type=limit)
 
     # converte a lista de schemas Pydantic para um formato JSON amigável
     data = [item.model_dump(mode='json') for item in results]

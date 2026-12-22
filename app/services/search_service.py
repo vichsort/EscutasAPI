@@ -10,7 +10,7 @@ import sqlalchemy as sa
 class SearchService:
 
     @staticmethod
-    def quick_search(query: str, limit_per_type: int = 3) -> list[SearchResult]:
+    def quick_search(query: str, user_id, limit_per_type: int = 3) -> list[SearchResult]:
         """
         Realiza uma busca combinada no Spotify e retorna uma lista
         padronizada de SearchResult.
@@ -36,7 +36,11 @@ class SearchService:
         # também pode mencionar reviews específicas:
         try:
             reviews = db.session.execute(
-               sa.select(AlbumReview).where(AlbumReview.album_name.ilike(f'%{query}%')).limit(limit_per_type)
+               sa.select(AlbumReview).where(
+                   AlbumReview.album_name.ilike(f'%{query}%'),
+                   # Privada só aparece para o dono. Fica fora do cache, que é compartilhado entre usuários
+                   sa.or_(AlbumReview.is_private == False, AlbumReview.user_id == user_id),
+               ).limit(limit_per_type)
             ).scalars().all()
             for r in reviews:
                results.append(SearchResult(id=str(r.id), name=r.album_name, type='REVIEW', subtitle="Reviews da Comunidade"))
