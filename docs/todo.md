@@ -46,7 +46,8 @@ Tudo é integrado na branch `integracao/correcoes` de cada repositório, ainda s
 - **Onde:** `Escutasapi/app/schemas/review.py` (`ReviewCreate.listened_date`: default `datetime.now(timezone.utc)`, e `dd/mm/yyyy` vira meia-noite UTC), `Escutasapi/app/services/review_service.py` (`get_calendar_data`, que usa `extract('month'/'year')` e `created_at.day` em UTC), coluna `AlbumReview.created_at` (`db.DateTime` sem fuso).
 - **Causa:** tudo em UTC. Uma review de 22/12 às 23h30 em Brasília é gravada como 23/12 02h30 e aparece no dia 23 do calendário. Já uma data escolhida pelo usuário (`15/04/2026`) vira 15/04 00h00 UTC, que é 14/04 21h00 no horário local.
 - **Também afeta (a verificar):** streak (`StatsService.calculate_and_update_streak`), estatísticas mensais e o wrapped, se agrupam por dia/mês em UTC.
-- **Correção sugerida:** decidir um fuso de referência (`America/Sao_Paulo`, ou o fuso enviado pelo front) e usá-lo ao converter `listened_date` e ao agrupar por dia/mês. Uma data escolhida pelo usuário deve ser tratada como data local, não como meia-noite UTC.
+- **Decidido em 22/12/2026:** o dia é sempre o de Brasília (`America/Sao_Paulo`), para todos os usuários. O banco continua gravando em UTC.
+- **Correção:** usar esse fuso ao converter `listened_date`, ao agrupar por dia/mês e ao calcular o "hoje". Uma data escolhida pelo usuário deve ser tratada como data local, não como meia-noite UTC.
 - **Também na tela:** até a correção, uma data escolhida à mão aparece um dia antes na página da review ("Ouvido em").
 - **Pronto quando:** houver testes cobrindo uma review às 23h30 de Brasília no dia certo e uma data `dd/mm/yyyy` mostrada no mesmo dia.
 
@@ -77,7 +78,6 @@ Tudo é integrado na branch `integracao/correcoes` de cada repositório, ainda s
 - `Escutas/src/views/review/CreateView.vue`: `AlbumDetailsSidebar` e `ReviewHeader` recebem `fullAlbum || tracks[0]`, e o fallback é uma faixa, não um álbum.
 - `HomeView.vue`: `onReviewSuccess` está vazio (sem toast nem atualização após publicar pelo modal).
 - `Escutas/src/views/SearchView.vue:34`: TODO de redirecionar para o slug do artista.
-- Endpoints da API sem uso no front: `/api/explore/bubble`, `/api/me/suggestions/platinums`, `/api/users/<id>` e afins (não há página de perfil público). Decidir se entram no front ou saem da API.
 - `Escutas/README.md` ainda é o template do Vite.
 - `GET /api/reviews/<id>` usa `verify_jwt_in_request(optional=True)`: um token **expirado** dá 401 mesmo em review pública.
 - `AlbumReview.query.get(...)` (legado no SQLAlchemy 2.0) em `app/api/reviews.py`; trocar por `db.session.get(...)`.
@@ -88,6 +88,40 @@ Tudo é integrado na branch `integracao/correcoes` de cada repositório, ainda s
 - Voto de curadoria não reavalia as platinas na hora: a medalha só muda quando a pessoa abre a página do artista ou cria ou apaga uma review dele.
 - Wrapped: se a playlist é criada mas adicionar as faixas falha, o post aponta para uma playlist vazia ou incompleta.
 - Wrapped: em álbum com mais de um disco, o empate entre faixas pode escolher a errada, porque o número do disco não é gravado (precisa de coluna nova).
+
+---
+
+## Código pronto que ninguém chama
+
+Levantado em 22/12/2026, comparando as rotas da API com `Escutas/src`. Decisão: **fica tudo como está**; esta lista é só registro. Quem for criar uma dessas telas deve começar pelo que já existe.
+
+**Rotas da API sem nenhuma chamada no front:**
+
+| Rota | O que faz |
+|---|---|
+| `POST /api/albums/custom` | cria um álbum que não está no Spotify |
+| `GET /api/me/suggestions/platinums` | sugere os álbuns que faltam para platinar os artistas favoritos |
+| `GET /api/explore/bubble` | álbuns bem avaliados pela comunidade que o usuário ainda não avaliou |
+
+**Rotas com função pronta no front, mas que nenhuma tela usa:**
+
+| Rota | Função no front (`Escutas/src/stores/`) | O que faz |
+|---|---|---|
+| `GET /api/explore/trending`, `/hall-of-fame`, `/feed`, `/top-reviewers` | `explore_store.js` (inteiro) | página "explorar" |
+| `POST /api/interactions/comment`, `DELETE /api/interactions/comment/<id>`, `GET /api/interactions/<tipo>/<id>/comments` | `interaction_store.js` (inteiro) | comentários |
+| `POST /api/interactions/vote`, `GET /api/interactions/<tipo>/<id>/votes` | `interaction_store.js` (inteiro) | votos |
+| `POST /api/wrapped/generate-monthly` | `wrapped_store.js` (inteiro) | gera o wrapped do mês |
+| `POST /api/me/monthly-title` e `/generate` | `me_store.js`: `updateMonthlyTitle`, `generateTitle` | escreve ou gera o título do mês |
+| `POST /api/albums/<id>/curate` | `albums_store.js`: `submitCuration` | voto de curadoria |
+| `GET /api/artists/<id>/progress` | `artists_store.js`: `fetchPlatinumProgress` | progresso de platina de um artista |
+| `GET /api/users/search` | `users_store.js`: `search` | busca de usuários |
+| `GET /api/blog` | `blog_store.js`: `fetchPosts` | lista de posts públicos |
+
+**Só no front:** `search_store.js` (a menção `@` chama o `searchService` direto), `toggleViewMode` em `preferences_store.js` e os componentes `components/review/DraftConflictModal.vue`, `components/review/ReviewsList.vue` e `components/ui/BaseCard.vue`.
+
+O título do mês (`GET /api/users/<id>/monthly-title`) é buscado ao abrir o perfil, mas nenhuma tela o mostra.
+
+As rotas `/api/users/<id>` são usadas, mas só com o próprio usuário: não há página de perfil público.
 
 ---
 
