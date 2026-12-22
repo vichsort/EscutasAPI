@@ -3,7 +3,7 @@ from functools import wraps
 from flask import current_app
 from flask_jwt_extended import verify_jwt_in_request, get_jwt_identity
 from app.models import User
-from app.exceptions import ResourceNotFoundError, AuthenticationError
+from app.exceptions import ResourceNotFoundError, AuthenticationError, SpotifyAPIError
 
 def require_auth(f):
     """
@@ -52,7 +52,7 @@ def try_refresh_spotify_token(f):
         from app.services.spotify_service import SpotifyService
         try:
             SpotifyService.maybe_refresh_token(current_user)
-        except AuthenticationError as e:
+        except (AuthenticationError, SpotifyAPIError) as e:
             db.session.rollback()
             current_app.logger.warning(f"[spotify_refresh] seguindo sem renovar o token: {e.message}")
         return f(current_user, *args, **kwargs)

@@ -10,7 +10,7 @@ from flask import current_app
 from spotipy import Spotify
 from spotipy.oauth2 import SpotifyOAuth, SpotifyClientCredentials
 from spotipy.cache_handler import MemoryCacheHandler
-from spotipy.exceptions import SpotifyException
+from spotipy.exceptions import SpotifyException, SpotifyOauthError
 from app.extensions import db, cache
 from app.schemas import AlbumBase, CurrentPlaybackResponse, SuggestionResponse
 from app.exceptions import SpotifyAPIError, AuthenticationError, SpotifyRateLimitError
@@ -100,7 +100,9 @@ class SpotifyService:
             redirect_uri=redirect_uri,
             scope=current_app.config['SPOTIFY_SCOPE'],
             cache_handler=MemoryCacheHandler(), 
-            show_dialog=True
+            show_dialog=True,
+            # O padrão do spotipy é esperar para sempre
+            requests_timeout=10
         )
 
     @staticmethod
@@ -324,6 +326,11 @@ class SpotifyService:
 
     @staticmethod
     def maybe_refresh_token(user):
+        """
+        Renova o token do Spotify se estiver vencido ou perto disso.
+        401 (AuthenticationError) só quando o Spotify recusa o refresh token, porque o front
+        encerra a sessão no 401. Qualquer outra falha é temporária: SpotifyAPIError com 503.
+        """
         expires_at = user.token_expires_at or 0
         now = int(time.time())
 
@@ -374,6 +381,11 @@ class SpotifyService:
                 current_app.logger.error(
                     f"[spotify_refresh] exceção ao renovar token para user={user.id}: {repr(e)}"
                 )
-                raise AuthenticationError(
-                    "Sessão do Spotify expirou e não pôde ser renovada."
+                if isinstance(e, SpotifyOauthError) and e.error == 'invalid_grant':
+                    raise AuthenticationError(
+                        "Sessão do Spotify expirou e não pôde ser renovada."
+                    ) from e
+                raise SpotifyAPIError(
+                    "Não foi possível falar com o Spotify agora. Tente novamente em instantes.",
+                    status_code=503
                 ) from e
