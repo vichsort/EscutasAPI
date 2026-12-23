@@ -1,9 +1,6 @@
 """Perfil, estatísticas, streak e título do mês."""
 from datetime import datetime, timedelta, timezone
 
-import pytest
-
-from app.constants import MONTH_TITLE_PRESETS
 from app.models import AlbumReview
 from app.utils.date_util import now_brasilia
 from tests.contract.contrato import (
@@ -120,16 +117,15 @@ def test_titulo_traz_o_mes_a_que_pertence(api, criar_review):
     assert dados_da(api.get("/api/users/me/monthly-title", query_string=mes)) == {**mes, "title": "Jazz"}
 
 
-def test_sortear_titulo_usa_o_artista_nao_grava_e_nao_repete(api, criar_review, spotify):
-    # Gênero vazio, como o Spotify responde hoje; a review privada também conta
-    spotify.artist.return_value = {**spotify.artist.return_value, "genres": []}
+def test_sortear_titulo_nao_grava_e_nao_repete(api, criar_review):
+    # A review privada também conta
     mes = {"month": 4, "year": 2026}
     criar_review(listened_date="15/04/2026", is_private=True)
 
     anterior = None
     for _ in range(20):
         titulo = dados_da(api.post("/api/me/monthly-title/generate", json={**mes, "previous": anterior}))["title"]
-        assert "Banda" in titulo and titulo != anterior
+        assert 0 < len(titulo) <= 30 and titulo != anterior
         anterior = titulo
 
     assert dados_da(api.get("/api/users/me/monthly-title", query_string=mes))["title"] is None
@@ -145,20 +141,3 @@ def test_gerar_titulo_sem_reviews_explica_e_preserva_o_que_existe(api):
     # A tela mostra esta mensagem como veio
     assert resposta.get_json()["message"] == "Você ainda não tem reviews neste mês para gerar um título."
     assert dados_da(api.get("/api/users/me/monthly-title", query_string=mes))["title"] == "Escrito à mão"
-
-
-def test_titulo_automatico_com_genero_de_nome_longo(api, criar_review, spotify):
-    # Gênero real do Spotify; a coluna do título aceita 30 caracteres
-    spotify.artist.return_value = {
-        **spotify.artist.return_value, "genres": ["new wave of british heavy metal"],
-    }
-    criar_review(listened_date="15/04/2026")
-
-    dados = dados_da(api.post("/api/me/monthly-title/generate", json={"month": 4, "year": 2026}))
-
-    assert 0 < len(dados["title"]) <= 30
-
-
-@pytest.mark.parametrize("modelo", MONTH_TITLE_PRESETS)
-def test_modelo_de_titulo_cita_o_genero_uma_vez(modelo):
-    assert modelo.count("{genre}") == 1

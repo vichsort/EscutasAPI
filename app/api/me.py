@@ -111,7 +111,7 @@ def set_monthly_title(current_user):
 def generate_my_title(current_user):
     """
     Sorteia uma sugestão de título para o mês, sem gravar: para gravar, POST /monthly-title.
-    Payload: {"month": 5, "year": 2026, "previous": "Vibe Rock"}; previous, opcional, é o título a não repetir.
+    Payload: {"month": 5, "year": 2026, "previous": "fone e café"}; previous, opcional, é o título a não repetir.
     """
     payload = request.json or {}
     month = payload.get('month')
