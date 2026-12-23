@@ -83,7 +83,6 @@ def token_vencido(api, user_mock, test_db, spotify, monkeypatch):
     "/api/albums/alb1",
     "/api/albums/search?q=disco",
     "/api/artists/search?q=banda",
-    "/api/artists/art1/progress",
     "/api/artists/art1/discography",
 ])
 def test_token_vencido_e_renovado(api, token_vencido, rota):
