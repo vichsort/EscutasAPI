@@ -51,6 +51,13 @@ class AlbumReview(db.Model):
         return db.session.query(db.func.sum(AlbumTrack.duration_ms))\
             .filter(AlbumTrack.album_spotify_id == self.spotify_album_id).scalar()
 
+    @property
+    def artists(self):
+        """Artistas do álbum, cada um com o próprio id. Vazio se só se conhece o id do primeiro."""
+        from app.models.album import Album, single_artist
+        album = Album.query.filter_by(spotify_album_id=self.spotify_album_id).first()
+        return album.artist_list if album else single_artist(self.artist_spotify_id, self.artist_name)
+
     def update_stats(self):
         """Recalcula a média e o Tier baseada APENAS nas faixas válidas."""
         if not self.tracks:

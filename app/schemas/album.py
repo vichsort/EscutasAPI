@@ -11,6 +11,10 @@ class TrackBase(BaseModel):
     preview_url: Optional[str] = None
     suggested_ignore: bool = False
 
+class ArtistRef(BaseModel):
+    id: str
+    name: str
+
 class AlbumBase(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -20,6 +24,8 @@ class AlbumBase(BaseModel):
     artist: str
     cover_url: Optional[str] = None
     spotify_artist_id: Optional[str] = None
+    # Todos os artistas. Vazio quando não se sabe o id de cada um: aí valem artist e spotify_artist_id
+    artists: List[ArtistRef] = []
     release_date: Optional[str] = None
     is_canonical: bool = True 
 
@@ -34,6 +40,7 @@ class AlbumSummary(BaseModel):
     artist: str
     cover_url: Optional[str] = None
     spotify_artist_id: Optional[str] = None
+    artists: List[ArtistRef] = []
     release_date: Optional[str] = None
 
 class CurationVoteInput(BaseModel):

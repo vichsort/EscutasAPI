@@ -153,6 +153,8 @@ class SpotifyService:
             name=album['name'],
             artist=", ".join([artist['name'] for artist in album['artists']]),
             cover_url=cover,
+            spotify_artist_id=album['artists'][0].get('id') if album['artists'] else None,
+            artists=[{"id": a['id'], "name": a['name']} for a in album['artists'] if a.get('id')],
             release_date=album['release_date']
         )
 

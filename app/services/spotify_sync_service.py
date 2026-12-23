@@ -13,6 +13,10 @@ ALBUMS_BATCH_SIZE = 20
 # nos limites reduzidos do Development Mode de fev/2026.
 ARTIST_ALBUMS_PAGE_LIMIT = 10
 
+def artist_refs(data: dict) -> list:
+    """Os artistas de um objeto de álbum do Spotify, como ficam em Album.artists."""
+    return [{"id": a['id'], "name": a['name']} for a in data['artists'] if a.get('id')]
+
 class SpotifySyncService:
 
     @staticmethod
@@ -62,6 +66,8 @@ class SpotifySyncService:
             album = Album.query.filter_by(spotify_album_id=spotify_album_id).first()
 
             if album and not album.needs_sync():
+                if album.needs_artists():
+                    SpotifySyncService._fill_artists(album, sp)
                 return album
 
             if not sp:
@@ -83,6 +89,18 @@ class SpotifySyncService:
                 raise ResourceNotFoundError("Álbum") from e
             raise SpotifyAPIError(f"Erro ao sincronizar álbum {spotify_album_id}: {str(e)}")
             
+    @staticmethod
+    def _fill_artists(album: Album, sp=None) -> None:
+        """
+        Completa os artistas de um álbum em dia, sem mexer em mais nada dele. Se o Spotify falhar,
+        o álbum abre com o que já tinha, e a próxima leitura tenta de novo.
+        """
+        try:
+            sp = sp or SpotifyService.get_client()
+            album.artists = artist_refs(sp.album(album.spotify_album_id))
+        except Exception as e:
+            current_app.logger.warning(f"[spotify_sync] artistas de {album.spotify_album_id} não buscados: {e!r}")
+
     @staticmethod
     def _upsert_album(data: dict, sp, album: Album = None) -> Album:
         """
@@ -112,6 +130,7 @@ class SpotifySyncService:
         album.clean_name = clean_album_title(raw_name)
         album.artist_name = ", ".join([a['name'] for a in data['artists']])
         album.artist_spotify_id = artist_spotify_id
+        album.artists = artist_refs(data)
         album.cover_url = data['images'][0]['url'] if data['images'] else None
         album.release_date = data['release_date']
         album.total_tracks = data['total_tracks']

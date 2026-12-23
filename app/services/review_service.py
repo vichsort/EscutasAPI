@@ -5,6 +5,7 @@ from sqlalchemy.orm import joinedload
 from app.schemas import AlbumSummary, ReviewSummary
 from app.extensions import db, cache
 from app.models import AlbumReview, AlbumTrack, Artist, TrackReview
+from app.models.album import single_artist
 from app.exceptions import BusinessRuleError, ResourceNotFoundError
 from app.services.spotify_service import SpotifyService
 from app.services.spotify_sync_service import SpotifySyncService
@@ -336,7 +337,8 @@ class ReviewService:
             name=review.album_name,
             artist=review.artist_name,
             cover_url=review.cover_url,
-            spotify_artist_id=review.artist_spotify_id
+            spotify_artist_id=review.artist_spotify_id,
+            artists=single_artist(review.artist_spotify_id, review.artist_name)
         )
 
     @staticmethod

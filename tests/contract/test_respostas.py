@@ -18,6 +18,9 @@ from tests.contract.contrato import (
 # Os testes usam um usuário com nome e avatar; no Spotify os dois podem ser nulos
 AUTOR = {"id": str, "display_name": str, "avatar_url": str}
 
+# ArtistLinks.vue: um link por artista
+ARTISTAS = [{"id": str, "name": str}]
+
 # useReviewDetails.js, DetailsView.vue, ReviewHeader.vue, ReviewExportCard.vue
 REVIEW_COMPLETA = {
     "id": str,
@@ -27,6 +30,7 @@ REVIEW_COMPLETA = {
     "spotify_artist_id": str,
     "album_name": str,
     "artist_name": str,
+    "artists": ARTISTAS,
     "cover_url": str,
     "review_text": str,
     "average_score": assert_numero,
@@ -95,6 +99,7 @@ def test_detalhes_do_album(api):
     assert_contrato(dados_da(api.get("/api/albums/alb1")), {
         **ALBUM_NO_CARD,
         "spotify_artist_id": str,
+        "artists": ARTISTAS,
         "release_date": str,
         "tracks": [{
             "id": str,

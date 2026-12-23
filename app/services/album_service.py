@@ -4,7 +4,7 @@ from app.schemas import AlbumBase, AlbumFull, AlbumSummary, TrackBase
 from spotipy.exceptions import SpotifyException
 from app.services.curation_service import CurationService
 from app.services.spotify_service import SpotifyService
-from app.services.spotify_sync_service import SpotifySyncService
+from app.services.spotify_sync_service import SpotifySyncService, artist_refs
 from app.models import Album, AlbumReview, AlbumTrack, CustomAlbum
 from app.exceptions import SpotifyAPIError, ResourceNotFoundError
 from app.utils import is_canonical_album, is_track_skippable, clean_album_title
@@ -51,6 +51,7 @@ class AlbumService:
                     artist=", ".join([artist['name'] for artist in item['artists']]),
                     cover_url=item['images'][0]['url'] if item['images'] else None,
                     spotify_artist_id=item['artists'][0]['id'] if item.get('artists') else None,
+                    artists=artist_refs(item),
                     release_date=item['release_date'],
                     is_canonical=is_canonical_album(raw_name)
                 ))
@@ -95,6 +96,7 @@ class AlbumService:
             artist=album.artist_name,
             cover_url=album.cover_url,
             spotify_artist_id=album.artist_spotify_id,
+            artists=album.artist_list,
             release_date=album.release_date
         )
 
@@ -129,7 +131,8 @@ class AlbumService:
         return summaries
 
     @staticmethod
-    @cache.memoize(timeout=604800)
+    # Enquanto faltarem os artistas, não guarda: a próxima leitura tenta buscá-los de novo
+    @cache.memoize(timeout=604800, response_filter=lambda album: album.artists or not album.spotify_artist_id)
     def _get_album_details_cached(user_id: str, album_id: str) -> AlbumFull:
         sp = SpotifyService.get_client_by_user_id(user_id)
         try:
@@ -148,6 +151,7 @@ class AlbumService:
                 artist=album.artist_name,
                 cover_url=album.cover_url,
                 spotify_artist_id=album.artist_spotify_id,
+                artists=album.artist_list,
                 release_date=album.release_date,
                 total_tracks=album.total_tracks,
                 is_canonical=album.is_canonical,

@@ -1,4 +1,4 @@
-from .album import AlbumBase, AlbumFull, AlbumSummary, CurationVoteInput, TrackBase, CustomAlbumCreate, CustomAlbumOutput, CustomAlbumTrackCreate, CustomAlbumTrackOutput
+from .album import AlbumBase, ArtistRef, AlbumFull, AlbumSummary, CurationVoteInput, TrackBase, CustomAlbumCreate, CustomAlbumOutput, CustomAlbumTrackCreate, CustomAlbumTrackOutput
 from .artist import PlatinumTrophyOutput
 from .blog import AuthorSummary, BlogPostDetail, BlogPostList, PostUpdate, PostCreate, MentionBase, MentionResponse, PaginatedBlogPostResponse
 from .interaction import CommentCreate, PaginatedCommentResponse, VoteCreate
@@ -13,6 +13,7 @@ __all__ = [
     'AccountOutput',
     'AccountUpdate',
     'AlbumBase',
+    'ArtistRef',
     'AlbumFull',
     'AlbumSummary',
     'TrackBase',

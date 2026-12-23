@@ -23,6 +23,7 @@ META = {
     # AlbumHeader.vue, quando não há detalhes do Spotify (visitante)
     "album": {
         "id": str, "name": str, "artist": str, "cover_url": str, "spotify_artist_id": str, "release_date": str,
+        "artists": [{"id": str, "name": str}],
     },
     # AlbumCommunityScore.vue
     "community": {"average_score": assert_numero, "review_count": int},

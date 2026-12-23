@@ -190,7 +190,7 @@ def test_resumo_vem_do_catalogo_no_banco(client, test_db, user_mock, avaliar, mo
 
     assert _ler(client)["meta"]["album"] == {
         "id": "alb1", "name": "Nome do Catálogo", "artist": "Banda", "cover_url": "https://img/capa.jpg",
-        "spotify_artist_id": None, "release_date": "2020-05-01",
+        "spotify_artist_id": None, "artists": [], "release_date": "2020-05-01",
     }
     mock_spotify.assert_not_called()
 
@@ -235,7 +235,7 @@ def test_album_customizado(client, user_mock, avaliar, customizado, mock_spotify
     assert _ids(corpo) == [review]
     assert corpo["meta"]["album"] == {
         "id": customizado, "name": "Demo", "artist": "Garagem", "cover_url": None,
-        "spotify_artist_id": None, "release_date": None,
+        "spotify_artist_id": None, "artists": [], "release_date": None,
     }
     mock_spotify.assert_not_called()
 

@@ -2,6 +2,7 @@ from pydantic import BaseModel, AliasChoices, Field, ConfigDict, UUID4, field_va
 from typing import List, Literal, Optional
 from datetime import datetime, timezone
 from app.serialization import UtcDatetime
+from app.schemas.album import ArtistRef
 from app.schemas.blog import AuthorSummary
 from app.utils.date_util import brasilia_day_to_utc
 
@@ -98,6 +99,7 @@ class ReviewSummary(BaseModel):
 class ReviewFull(ReviewSummary):
     """Para visualização detalhada. Herda tudo acima e adiciona as faixas."""
     tracks: List[TrackOutput]
+    artists: List[ArtistRef] = []
     total_duration_ms: Optional[int] = None
     rating_mode: RatingMode
 
