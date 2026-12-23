@@ -30,6 +30,11 @@ class Comment(db.Model):
             "id": str(self.id),
             "user_id": str(self.user_id),
             "author_name": self.author.display_name if self.author else "Usuário Removido",
+            "author": {
+                "id": str(self.user_id),
+                "display_name": self.author.display_name if self.author else None,
+                "avatar_url": self.author.avatar_url if self.author else None
+            },
             "content": self.content,
             "created_at": iso_utc(self.created_at)
         }

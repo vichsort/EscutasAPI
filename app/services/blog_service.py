@@ -4,6 +4,7 @@ from app.extensions import db
 from app.models import BlogPost, BlogPostMention
 from app.exceptions import ResourceNotFoundError, AuthorizationError
 from app.schemas import PostCreate, PostUpdate, BlogPostDetail, PaginatedBlogPostResponse, BlogPostList
+from app.services.interaction_service import InteractionService
 from app.utils import generate_unique_slug, sanitize_post_html, sync_post_mentions
 
 # Rotas fixas que impediriam de abrir um post com o mesmo slug:
@@ -146,9 +147,10 @@ class BlogService:
 
     @staticmethod
     def delete_post(post_id, user_id):
-        """Deleta um post (CASCADE deleta as menções junto!)"""
+        """Deleta um post, com os comentários e votos (CASCADE deleta as menções junto!)"""
         post = BlogService._get_post_and_verify_author(post_id, user_id)
-            
+
+        InteractionService.delete_for_target('POST', post.id)
         db.session.delete(post)
         db.session.commit()
         return True

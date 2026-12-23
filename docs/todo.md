@@ -14,11 +14,6 @@ Só o que falta fazer. O que já foi feito está no histórico do git, na branch
 
 Em ordem sugerida. "Já existe" é código pronto que nenhuma tela usa: comece por ele.
 
-### 5. Comentários e votos
-
-- [ ] Bloco dentro de review e de post. Já existe: `interaction_store.js` e as rotas `/api/interactions`.
-- [ ] A API precisa dizer qual foi o voto do próprio usuário; hoje só devolve os totais.
-
 ### 6. Wrapped
 
 - [ ] Tela para escolher o mês, gerar e abrir o rascunho. Já existe: `wrapped_store.js` e `POST /api/wrapped/generate-monthly`.
@@ -33,6 +28,7 @@ Em ordem sugerida. "Já existe" é código pronto que nenhuma tela usa: comece p
 | Voto de curadoria | `POST /api/albums/<id>/curate` | `submitCuration`, em `albums_store.js` |
 | Progresso de platina de um artista | `GET /api/artists/<id>/progress` | `fetchPlatinumProgress`, em `artists_store.js` |
 | Escrever ou gerar o título do mês | `POST /api/me/monthly-title` e `/generate` | `updateMonthlyTitle` e `generateTitle`, em `me_store.js` |
+| Voto em comentário | `POST /api/interactions/vote` com `COMMENT` | nada; a lista de comentários precisa trazer os votos, para não haver uma requisição por comentário |
 | Mostrar o título do mês | `GET /api/users/<id>/monthly-title` | já é buscado ao abrir o perfil, mas não aparece |
 
 Só no front, sem uso: `search_store.js`, `toggleViewMode` em `preferences_store.js`, `components/review/DraftConflictModal.vue`, `components/review/ReviewsList.vue` e `components/ui/BaseCard.vue`.

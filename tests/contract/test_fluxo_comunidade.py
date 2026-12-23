@@ -3,10 +3,19 @@ import re
 
 import pytest
 
-from tests.contract.contrato import assert_contrato, assert_iso_datetime, assert_numero, dados_da
+from tests.contract.contrato import (
+    assert_contrato, assert_inteiro_ou_nulo, assert_iso_datetime, assert_numero, dados_da,
+)
 
-COMENTARIO = {"id": str, "user_id": str, "author_name": str, "content": str, "created_at": assert_iso_datetime}
-CONTAGEM = {"upvotes": int, "downvotes": int, "score": int}
+COMENTARIO = {
+    "id": str,
+    "user_id": str,
+    "author_name": str,
+    "author": {"id": str, "display_name": str, "avatar_url": str},
+    "content": str,
+    "created_at": assert_iso_datetime,
+}
+CONTAGEM = {"upvotes": int, "downvotes": int, "score": int, "user_vote": assert_inteiro_ou_nulo}
 
 ALBUM_EM_DESTAQUE = {
     "spotify_album_id": str,
@@ -42,6 +51,20 @@ def test_lista_de_comentarios(api, comentar):
     assert_contrato(resposta.get_json()["meta"], {"total_items": int, "total_pages": int})
 
 
+def test_carregar_mais_comentarios_usa_o_cursor_da_resposta(api, comentar, front_src):
+    comentar()
+    review_id, _ = comentar()
+    url = f"/api/interactions/REVIEW/{review_id}/comments"
+
+    primeira = api.get(url, query_string={"per_page": 1})
+    assert_contrato(primeira.get_json()["meta"], {"total_items": int, "next_cursor": str})
+    segunda = api.get(url, query_string={"per_page": 1, "cursor": primeira.get_json()["meta"]["next_cursor"]})
+
+    assert segunda.get_json()["meta"]["next_cursor"] is None
+    assert dados_da(primeira)[0]["id"] != dados_da(segunda)[0]["id"]
+    assert "next_cursor" in _ler_do_front(front_src, "stores/interaction_store.js")
+
+
 def test_apagar_comentario(api, comentar):
     review_id, comentario = comentar()
 
@@ -56,7 +79,29 @@ def test_votar(api, criar_review):
     voto = {"target_id": review_id, "target_type": "REVIEW", "value": 1}
 
     assert_contrato(dados_da(api.post("/api/interactions/vote", json=voto)), {"action": str, "counts": CONTAGEM})
-    assert_contrato(dados_da(api.get(f"/api/interactions/REVIEW/{review_id}/votes")), CONTAGEM)
+    contagem = dados_da(api.get(f"/api/interactions/REVIEW/{review_id}/votes"))
+    assert_contrato(contagem, CONTAGEM)
+    assert contagem["user_vote"] == 1
+
+
+def test_visitante_le_comentarios_e_votos(app, api, comentar):
+    review_id, comentario = comentar()
+    visitante = app.test_client()
+
+    assert dados_da(visitante.get(f"/api/interactions/REVIEW/{review_id}/comments")) == [comentario]
+    assert dados_da(visitante.get(f"/api/interactions/REVIEW/{review_id}/votes"))["user_vote"] is None
+
+
+def test_review_e_post_usam_o_mesmo_bloco_de_interacoes(front_src):
+    for view, tipo in {"views/review/DetailsView.vue": "REVIEW", "views/blog/PostView.vue": "POST"}.items():
+        assert re.search(rf'<InteractionSection\s[^>]*target-type="{tipo}"', _ler_do_front(front_src, view)), view
+
+
+def test_comentario_e_exibido_como_texto_puro(front_src):
+    # O texto vem de qualquer usuário e a API não limpa HTML nele
+    for arquivo in (front_src / "components/interactions").glob("*.vue"):
+        assert "v-html" not in arquivo.read_text(encoding="utf-8"), arquivo.name
+    assert "{{ comment.content }}" in _ler_do_front(front_src, "components/interactions/CommentItem.vue")
 
 
 def test_albuns_em_alta(api, criar_review):

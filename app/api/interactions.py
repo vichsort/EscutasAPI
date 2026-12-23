@@ -34,15 +34,20 @@ def create_comment(current_user):
 
 @interactions_bp.route('/<string:target_type>/<uuid:target_id>/comments', methods=['GET'])
 def get_comments(target_type, target_id):
-    """Busca os comentários de algo (paginado)."""
+    """Busca os comentários de algo (paginado). Para continuar a lista, envie o next_cursor do meta em `cursor`."""
     page = request.args.get('page', 1, type=int)
     per_page = request.args.get('per_page', 10, type=int)
     
     result = InteractionService.get_comments(
-        str(target_id), target_type, page, per_page, viewer_id=optional_viewer_id()
+        str(target_id), target_type, page, per_page,
+        viewer_id=optional_viewer_id(), cursor=request.args.get('cursor')
     )
 
-    return paginated_response(result.model_dump(mode='json'), message="Comentários recuperados com sucesso.")
+    return paginated_response(
+        result.model_dump(mode='json'),
+        message="Comentários recuperados com sucesso.",
+        extra_meta={"next_cursor": result.next_cursor}
+    )
 
 @interactions_bp.route('/comment/<uuid:comment_id>', methods=['DELETE'])
 @require_auth
@@ -77,6 +82,6 @@ def toggle_vote(current_user):
 
 @interactions_bp.route('/<string:target_type>/<uuid:target_id>/votes', methods=['GET'])
 def get_votes(target_type, target_id):
-    """Pega o saldo de votos de uma Review, Post ou Comentário."""
+    """Pega o saldo de votos de uma Review, Post ou Comentário, e o voto de quem está logado."""
     counts = InteractionService.get_vote_counts(str(target_id), target_type, viewer_id=optional_viewer_id())
     return success_response(data=counts, message="Contagem de votos recuperada.")

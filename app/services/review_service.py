@@ -12,6 +12,7 @@ from app.services.stats_service import StatsService
 from app.services.album_service import AlbumService
 from app.services.artist_service import ArtistService
 from app.services.explore_service import ExploreService
+from app.services.interaction_service import InteractionService
 from app.utils.cache_util import get_user_cache_version, bump_user_cache_version
 from app.utils import community_average
 from app.utils.date_util import in_brasilia_month, to_brasilia
@@ -198,6 +199,7 @@ class ReviewService:
         was_public = not review.is_private
         album_id = review.spotify_album_id
 
+        InteractionService.delete_for_target('REVIEW', review.id)
         db.session.delete(review)
         db.session.commit()
         bump_user_cache_version(user.id, REVIEWS_CACHE)
