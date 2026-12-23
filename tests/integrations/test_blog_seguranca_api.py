@@ -12,7 +12,7 @@ HTML_DO_EDITOR = (
     '<h2>Título</h2><p>Um <strong>a</strong> <em>b</em> <s>c</s> <u>d</u> <code>e</code><br>f &amp; g</p>'
     '<blockquote><p>citação</p></blockquote><ul><li><p>1</p></li></ul>'
     '<ol start="3" type="a"><li><p>2</p></li></ol><pre><code class="language-js">x &lt; 1</code></pre><hr>'
-    '<p><a target="_blank" rel="noopener noreferrer nofollow" class="text-primary" href="https://exemplo.com">link</a> '
+    '<p><a target="_blank" rel="noopener noreferrer nofollow" class="text-primary underline cursor-pointer" href="https://exemplo.com">link</a> '
     '<a href="mailto:a@b.com">email</a></p>'
 )
 SPAN_DE_MENCAO = (
@@ -84,6 +84,20 @@ def test_html_perigoso_e_removido_ao_editar(criar, editar, test_db, perigoso, pr
     assert proibido not in editado["content"]
     assert "<p>Olá</p>" in editado["content"]
     assert proibido not in test_db.session.get(BlogPost, post["id"]).content
+
+
+@pytest.mark.parametrize("enviado, esperado", [
+    ('<a class="fixed inset-0 z-50" href="https://exemplo.com">oi</a>', '<a href="https://exemplo.com">oi</a>'),
+    ('<a class="fixed underline inset-0" href="https://exemplo.com">oi</a>',
+     '<a class="underline" href="https://exemplo.com">oi</a>'),
+    ('<span class="mention-chip fixed" data-type="mention">oi</span>',
+     '<span class="mention-chip" data-type="mention">oi</span>'),
+    ('<code class="language-js fixed">oi</code>', '<code class="language-js">oi</code>'),
+    # A classe só vale na tag em que o editor a usa
+    ('<span class="language-js underline">oi</span>', '<span>oi</span>'),
+])
+def test_so_ficam_as_classes_do_editor(criar, enviado, esperado):
+    assert criar(content=f"<p>{enviado}</p>")["content"] == f"<p>{esperado}</p>"
 
 
 # --- Rascunho ---
