@@ -151,6 +151,14 @@ IGNORED_CONTENT_REGEX = {
     ]
 }
 
+# Termos que fazem uma faixa vir ignorada numa review nova (ver is_track_skippable)
+SKIPPABLE_TRACK_TERMS = list(dict.fromkeys(
+    IGNORED_CONTENT_REGEX["SKIPPABLE_TRACKS"] + IGNORED_CONTENT_REGEX["LIVE"] + IGNORED_CONTENT_REGEX["EDITIONS"]
+))
+
+# Notas que existem no modo legado: os mesmos valores de LEGACY_OPTIONS, em review_constants.js do front
+LEGACY_SCORES = [10.0, 9.9, 9.5, 9.0, 8.5, 7.5, 6.5, 6.0, 4.5, 3.0, 0.0]
+
 # Bem autoexplicativo... São os meses do ano (uau) usado para o wrapped
 MESES = {
         1: "Janeiro", 2: "Fevereiro", 3: "Março", 4: "Abril",

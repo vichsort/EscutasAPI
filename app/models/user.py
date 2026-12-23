@@ -31,6 +31,9 @@ class User(db.Model):
     # Preferências: como uma review nova começa no front
     default_rating_mode = db.Column(db.String(10), nullable=False, default='numeric', server_default='numeric')
     default_review_private = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false())
+    auto_ignore_tracks = db.Column(db.Boolean, nullable=False, default=True, server_default=db.true())
+    default_numeric_score = db.Column(db.Float, nullable=False, default=5.0, server_default='5')
+    default_legacy_score = db.Column(db.Float, nullable=False, default=6.5, server_default='6.5')  # 'good'
 
     # Relacionamento: Um usuário tem muitas avaliações de álbuns
     reviews = db.relationship('AlbumReview', backref='user', lazy=True)

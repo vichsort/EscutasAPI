@@ -1,7 +1,7 @@
 import unicodedata
 from pydantic import BaseModel, UUID4, Field, ConfigDict, field_validator
 from typing import Optional, Dict, List
-from app.constants import DISPLAY_NAME_MAX_LENGTH
+from app.constants import DISPLAY_NAME_MAX_LENGTH, LEGACY_SCORES, SKIPPABLE_TRACK_TERMS
 from app.exceptions import BusinessRuleError
 from app.schemas.review import RatingMode
 from app.serialization import UtcDatetime
@@ -28,14 +28,28 @@ class UserSettings(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     default_rating_mode: RatingMode
     default_review_private: bool
+    auto_ignore_tracks: bool
+    default_numeric_score: float
+    default_legacy_score: float
 
 class UserSettingsOutput(UserSettings):
     """Com o que a tela de configurações mostra junto das preferências."""
+    ignored_track_terms: List[str] = SKIPPABLE_TRACK_TERMS
 
 class UserSettingsUpdate(BaseModel):
     """Só muda o que vier; null não é aceito."""
     default_rating_mode: RatingMode = None
     default_review_private: bool = None
+    auto_ignore_tracks: bool = None
+    default_numeric_score: float = Field(None, ge=0, le=10)
+    default_legacy_score: float = None
+
+    @field_validator('default_legacy_score')
+    @classmethod
+    def validate_legacy_score(cls, v):
+        if v not in LEGACY_SCORES:
+            raise ValueError('Essa nota não existe no modo legado.')
+        return v
 
 class AccountOutput(BaseModel):
     """Só para o próprio usuário."""

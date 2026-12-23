@@ -1,5 +1,5 @@
 import re
-from app.constants import IGNORED_CONTENT_REGEX
+from app.constants import IGNORED_CONTENT_REGEX, SKIPPABLE_TRACK_TERMS
 
 def clean_album_title(raw_title: str) -> str:
     """
@@ -50,13 +50,7 @@ def is_track_skippable(raw_track_name: str) -> bool:
     """
     track_lower = raw_track_name.lower()
     
-    # Acessamos as listas dentro do dicionário importado
-    todos_os_termos = (
-        IGNORED_CONTENT_REGEX["SKIPPABLE_TRACKS"] + 
-        IGNORED_CONTENT_REGEX["LIVE"] + 
-        IGNORED_CONTENT_REGEX["EDITIONS"]
-    )
-    termos_regex = '|'.join(todos_os_termos)
+    termos_regex = '|'.join(SKIPPABLE_TRACK_TERMS)
     
     padrao = rf'([\(\[].*\b({termos_regex})\b.*[\)\]]|[-—].*\b({termos_regex})\b)'
 
