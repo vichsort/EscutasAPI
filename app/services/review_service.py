@@ -266,10 +266,10 @@ class ReviewService:
         if filters.get('tier'):
             query = query.filter(AlbumReview.tier == filters['tier'])
         if filters.get('search'):
-            term = f"%{filters['search']}%"
+            # autoescape: '%' e '_' digitados são texto, e não curingas
             query = query.filter(
-                (AlbumReview.album_name.ilike(term)) |
-                (AlbumReview.artist_name.ilike(term))
+                AlbumReview.album_name.icontains(filters['search'], autoescape=True) |
+                AlbumReview.artist_name.icontains(filters['search'], autoescape=True)
             )
 
         sort_column = {

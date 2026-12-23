@@ -65,6 +65,34 @@ def test_busca_por_texto(listar):
     assert listar(search="alf") == ["Alfa"]
 
 
+def test_busca_trata_curinga_como_texto(listar, criar_review):
+    criar_review(album_id="pct", nome="100% Gama", nota=7.0, listened_date="01/02/2026")
+    criar_review(album_id="sub", nome="nota_dez", nota=7.0, listened_date="01/02/2026")
+
+    assert listar(search="%") == ["100% Gama"]
+    assert listar(search="_") == ["nota_dez"]
+
+
+def test_filtros_combinados(listar):
+    assert listar(search="gam", tier="C", is_private="true") == ["Gama"]
+    assert listar(search="gam", tier="S", is_private="true") == []
+
+
+def test_tierlist_busca_todas_as_paginas(listar):
+    # O front pede no máximo 100 por página (MAX_PER_PAGE, em useLibrary.js), sem tier nem ordem
+    assert len(listar(per_page=100)) == len(REVIEWS)
+
+
+def test_tierlist_tem_os_campos_que_usa(api, criar_review):
+    criar_review(album_id="alb", nome="Alfa", nota=8.0)
+
+    review = api.get("/api/users/me/reviews", query_string={"page": 1, "per_page": 100}).get_json()["data"][0]
+
+    usados = {"id", "spotify_album_id", "album_name", "artist_name", "cover_url", "average_score", "tier",
+              "created_at", "is_private"}
+    assert usados <= set(review)
+
+
 def test_carregar_mais(listar):
     assert listar(per_page=3, page=2) == ["Beta", "Alfa", "Zeta"]
 
