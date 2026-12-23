@@ -12,6 +12,7 @@ from spotipy.oauth2 import SpotifyOAuth, SpotifyClientCredentials
 from spotipy.cache_handler import MemoryCacheHandler
 from spotipy.exceptions import SpotifyException, SpotifyOauthError
 from app.extensions import db, cache
+from app.models import AlbumReview
 from app.schemas import AlbumBase, CurrentPlaybackResponse, SuggestionResponse
 from app.exceptions import SpotifyAPIError, AuthenticationError, SpotifyRateLimitError
 from app.constants import SPOTIFY_MAX_RETRY_AFTER
@@ -200,9 +201,19 @@ class SpotifyService:
         O método busca as últimas faixas tocadas (limit) e conta quantas vezes cada álbum aparece.
         Se um álbum tiver sido ouvido mais vezes do que o threshold, ele é sugerido ao usuário, 
         junto com a razão (quantas faixas do álbum foram ouvidas recentemente).
-            OBS. Álbuns de compilação e faixas locais são ignorados.
+            OBS. Álbuns de compilação, faixas locais e álbuns que o usuário já avaliou são ignorados.
         """
-        return SpotifyService._get_suggestions_cached(str(user.id), limit, threshold)
+        suggestions = SpotifyService._get_suggestions_cached(str(user.id), limit, threshold)
+        if not suggestions:
+            return []
+
+        # Fora do cache: só o histórico do Spotify pode ficar 10 minutos desatualizado
+        rows = db.session.query(AlbumReview.spotify_album_id).filter(
+            AlbumReview.user_id == user.id,
+            AlbumReview.spotify_album_id.in_([s.id for s in suggestions])
+        )
+        reviewed_ids = {album_id for (album_id,) in rows}
+        return [s for s in suggestions if s.id not in reviewed_ids]
 
     @staticmethod
     @cache.memoize(timeout=600)

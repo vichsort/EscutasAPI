@@ -2,6 +2,7 @@ import pytest
 from unittest.mock import MagicMock
 from flask_jwt_extended import create_access_token
 from app.extensions import cache
+from app.models.review import AlbumReview
 from app.models.user import User
 from app.services.spotify_service import SpotifyService
 
@@ -94,3 +95,37 @@ def test_cache_suggestions_separado_por_usuario(test_db, mock_spotify, real_cach
     s2 = SpotifyService.get_suggestions(u2)
     assert [s.id for s in s1] == [f'alb-{u1.id}']
     assert [s.id for s in s2] == [f'alb-{u2.id}']
+
+
+def test_sugestoes_acompanham_as_reviews_sem_voltar_ao_spotify(auth_client, user_mock, test_db, mock_spotify, real_cache):
+    user_mock.token_expires_at = 4102444800  # 01/01/2100: a rota não tenta renovar
+    outro = _make_user(test_db, "sp_outro", "Outro")
+    test_db.session.add(AlbumReview(user_id=outro.id, spotify_album_id="alb2", album_name="alb2", artist_name="A"))
+    test_db.session.commit()
+
+    def ouvida(album_id):
+        return {'context': {'type': 'album'}, 'track': {
+            'album': {'id': album_id, 'name': album_id, 'album_type': 'album',
+                      'artists': [{'name': 'A'}], 'images': [], 'release_date': '2020'}}}
+
+    sp = mock_spotify.return_value
+    sp.current_user_recently_played.return_value = {'items': [ouvida('alb1'), ouvida('alb2')] * 3}
+
+    def sugeridos():
+        resposta = auth_client.get('/api/me/suggestions')
+        assert resposta.status_code == 200
+        return [s['id'] for s in resposta.get_json()['data']]
+
+    # A review de outro usuário não tira o álbum
+    assert sugeridos() == ['alb1', 'alb2']
+
+    review = AlbumReview(user_id=user_mock.id, spotify_album_id="alb1", album_name="alb1", artist_name="A")
+    test_db.session.add(review)
+    test_db.session.commit()
+    assert sugeridos() == ['alb2']
+
+    test_db.session.delete(review)
+    test_db.session.commit()
+    assert sugeridos() == ['alb1', 'alb2']
+
+    sp.current_user_recently_played.assert_called_once()
