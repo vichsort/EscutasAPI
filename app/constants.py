@@ -128,8 +128,8 @@ IGNORED_CONTENT_REGEX = {
 # resultado é um texto envolvente e personalizado que resume a experiência musical do
 # usuário naquele mês, pronto para ser compartilhado com a comunidade.
 WRAPPED_MONTHLY_TEMPLATE = """
-<p>Fala, galera! O mês de <strong>{nome_mes}</strong> acabou e está na hora de abrir os cofres do que rolou nos meus fones de ouvido.</p>
-<p>Neste mês, eu mergulhei em <strong>{total_reviews} álbuns diferentes</strong>. Foi uma verdadeira montanha-russa sonora, e a minha média de avaliações ficou em <strong>{average_rating} / 10</strong>. (Fui bonzinho ou carrasco? Fica aí o questionamento).</p>
+<p>Fala, galera! O mês de <strong>{nome_mes}</strong> {abertura} abrir os cofres do que rolou nos meus fones de ouvido.</p>
+<p>Neste mês, eu mergulhei em <strong>{total_albuns}</strong>. Foi uma verdadeira montanha-russa sonora, e a minha média de avaliações ficou em <strong>{average_rating} / 10</strong>. (Fui bonzinho ou carrasco? Fica aí o questionamento).</p>
 <h3>🏆 O Álbum de Ouro</h3>
 <p>De tudo que eu ouvi, teve uma obra que alugou um triplex na minha cabeça. O grande destaque de {nome_mes} vai para:</p>
 <blockquote><p><strong>{best_album_name}</strong>, do(a) <strong>{best_album_artist}</strong><br><em>(Nota: {best_rating} / 10)</em></p></blockquote>
@@ -137,6 +137,9 @@ WRAPPED_MONTHLY_TEMPLATE = """
 {playlist_section}<hr>
 <p><em>E vocês? O que não saiu do repeat no Spotify de vocês esse mês? Deixa aí nos comentários!</em></p>
 """
+
+WRAPPED_OPENING_FINISHED = "acabou e está na hora de"
+WRAPPED_OPENING_CURRENT = "ainda não acabou, mas já dá para"
 
 # Só entra no texto quando a playlist foi criada
 WRAPPED_PLAYLIST_SECTION = """<h3>🎧 A Trilha Sonora do Mês</h3>

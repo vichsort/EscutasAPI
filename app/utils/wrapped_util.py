@@ -1,6 +1,8 @@
 from html import escape
 
-from app.constants import WRAPPED_MONTHLY_TEMPLATE, WRAPPED_PLAYLIST_SECTION, MESES
+from app.constants import (
+    MESES, WRAPPED_MONTHLY_TEMPLATE, WRAPPED_OPENING_CURRENT, WRAPPED_OPENING_FINISHED, WRAPPED_PLAYLIST_SECTION
+)
 
 def generate_monthly_post_content(
     month: int, 
@@ -8,7 +10,8 @@ def generate_monthly_post_content(
     stats: dict, 
     best_album_name: str, 
     best_album_artist: str, 
-    playlist_url: str | None
+    playlist_url: str | None,
+    is_current_month: bool = False
 ) -> tuple[str, str, str]:
     """
     Retorna uma tupla contendo: (Título, Resumo, Conteúdo em HTML)
@@ -17,7 +20,8 @@ def generate_monthly_post_content(
     
     # Título e Resumo simples
     title = f"Meu Resumo Musical: {nome_mes} de {year} 🎧"
-    summary = f"Uma viagem por {stats['total_reviews']} álbuns. Descubra qual foi o meu favorito"
+    total = stats['total_reviews']
+    summary = f"Uma viagem por {total} {'álbum' if total == 1 else 'álbuns'}. Descubra qual foi o meu favorito"
     summary += " e ouça a playlist com os melhores do mês!" if playlist_url else "!"
 
     playlist_section = ""
@@ -27,7 +31,8 @@ def generate_monthly_post_content(
     # O Preenchimento do Template
     content = WRAPPED_MONTHLY_TEMPLATE.format(
         nome_mes=nome_mes,
-        total_reviews=stats['total_reviews'],
+        abertura=WRAPPED_OPENING_CURRENT if is_current_month else WRAPPED_OPENING_FINISHED,
+        total_albuns='1 álbum' if total == 1 else f'{total} álbuns diferentes',
         average_rating=stats['average_rating'],
         # quote=False: aspas em texto saem iguais da limpeza do blog
         best_album_name=escape(best_album_name, quote=False),

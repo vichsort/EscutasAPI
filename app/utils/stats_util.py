@@ -94,13 +94,15 @@ def get_user_review_dates(user_id: str, db_session) -> list:
 
 def get_monthly_summary(user_id, month: int, year: int, db_session) -> dict:
     """
-    Varre o mês do usuário e devolve um dicionário com estatísticas brutas.
+    Varre o mês do usuário e devolve um dicionário com estatísticas brutas, ou None se não houver
+    reviews. As privadas ficam de fora: o resumo vai para uma playlist e um post públicos.
     """
-    # Tudo que o usuário fez no mês e ano específicos
-    base_query = db_session.query(AlbumReview).filter(
+    in_month = (
         AlbumReview.user_id == user_id,
+        AlbumReview.is_private == False,
         in_brasilia_month(AlbumReview.created_at, month, year)
     )
+    base_query = db_session.query(AlbumReview).filter(*in_month)
 
     # Quantos álbuns ouviu?
     total_reviews = base_query.count()
@@ -111,17 +113,15 @@ def get_monthly_summary(user_id, month: int, year: int, db_session) -> dict:
 
     # Média Geral
     # O func.avg pede pro próprio PostgreSQL calcular a média, poupando a memória do servidor Python
-    avg_rating_query = db_session.query(func.avg(AlbumReview.average_score)).filter(
-        AlbumReview.user_id == user_id,
-        in_brasilia_month(AlbumReview.created_at, month, year)
-    ).scalar()
+    avg_rating_query = db_session.query(func.avg(AlbumReview.average_score)).filter(*in_month).scalar()
     
     avg_rating = round(avg_rating_query, 2) if avg_rating_query else 0.0
 
     # A maior nota do mês
     # Desempate: Se houver dois álbuns com nota 5, pega o mais recente
+    # Sem média por último: no desc, o Postgres põe os nulos primeiro
     best_review = base_query.order_by(
-        AlbumReview.average_score.desc(), 
+        AlbumReview.average_score.desc().nulls_last(), 
         AlbumReview.created_at.desc()
     ).first()
 

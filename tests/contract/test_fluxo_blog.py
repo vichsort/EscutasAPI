@@ -240,3 +240,43 @@ def test_wrapped_com_album_customizado(gerar_wrapped, criar_review, spotify):
     criar_review(album_id="alb1", nota=8.0, listened_date="16/04/2026")
 
     assert gerar_wrapped().status_code == 200
+
+
+# WrappedView.vue: a mesma forma antes e depois de gerar
+WRAPPED = {
+    "month": int,
+    "year": int,
+    "is_generating": bool,
+    "generated_at": assert_iso_datetime,
+    "post_id": str,
+    "post_slug": str,
+    "post_status": str,
+    "playlist_url": str,
+    "playlist_status": str,
+}
+
+
+def test_tela_do_wrapped(gerar_wrapped, criar_review, api):
+    criar_review(listened_date="15/04/2026")
+    mes = {"month": 4, "year": 2026}
+
+    antes = dados_da(api.get("/api/wrapped/monthly", query_string=mes))
+    assert_contrato(antes, {**dict.fromkeys(WRAPPED, lambda valor: None), **dict(month=int, year=int, is_generating=bool)})
+    assert antes["generated_at"] is None
+
+    gerado = dados_da(gerar_wrapped())
+    assert_contrato(gerado, {**WRAPPED, "post_action": str})
+    assert_contrato(dados_da(api.get("/api/wrapped/monthly", query_string=mes)), WRAPPED)
+
+    # O botão abre o editor pelo id
+    assert_contrato(dados_da(api.get(f"/api/blog/my-posts/{gerado['post_id']}")), POST_COMPLETO)
+
+
+def test_valores_que_a_tela_do_wrapped_trata(front_src):
+    # Situação nova na API sem texto na tela ficaria sem explicação
+    from app.models.monthly_wrapped import PLAYLIST_STATUSES
+    from app.services.wrapped_service import POST_ACTIONS
+
+    codigo = (front_src / "constants" / "wrapped_constants.js").read_text(encoding="utf-8")
+
+    assert not [valor for valor in (*PLAYLIST_STATUSES, *POST_ACTIONS) if not re.search(rf"\b{valor}\b", codigo)]

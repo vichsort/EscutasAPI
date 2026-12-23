@@ -64,6 +64,10 @@ class BusinessRuleError(EscutasError):
     def __init__(self, message="Operação inválida."):
         super().__init__(message, status_code=400)
 
+class ConflictError(EscutasError):
+    def __init__(self, message="Esta ação já está em andamento."):
+        super().__init__(message, status_code=409)
+
 class DataValidationError(EscutasError):
     def __init__(self, message="Erro de validação nos dados enviados.", errors=None):
         # O payload vai carregar a lista de erros detalhada que o Pydantic gera

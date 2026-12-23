@@ -1,4 +1,6 @@
 from datetime import datetime, timezone
+from uuid import uuid4
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import joinedload
 from app.extensions import db
 from app.models import BlogPost, BlogPostMention
@@ -10,6 +12,8 @@ from app.utils import generate_unique_slug, sanitize_post_html, sync_post_mentio
 # Rotas fixas que impediriam de abrir um post com o mesmo slug:
 # my-posts (na API e no front) e /blog/write (editor do front)
 RESERVED_SLUGS = ('my-posts', 'write')
+
+SLUG_ATTEMPTS = 3
 
 class BlogService:
     @staticmethod
@@ -31,27 +35,44 @@ class BlogService:
         Cria um novo post. 
         As menções polimórficas devem vir no array 'mentions'.
         """
+        post = BlogService.add_draft(user.id, data)
+        db.session.commit()
+        return BlogPostDetail.model_validate(post)
+
+    @staticmethod
+    def add_draft(user_id, data: PostCreate) -> BlogPost:
+        """Monta o rascunho sem commit, para quem grava mais coisas na mesma transação."""
         base_slug_text = data.slug if data.slug else data.title
-        slug = generate_unique_slug(base_slug_text, BlogPost, db.session, reserved=RESERVED_SLUGS)
+        content = sanitize_post_html(data.content)
 
-        post = BlogPost(
-            user_id=user.id,
-            title=data.title,
-            slug=slug,
-            summary=data.summary,
-            content=sanitize_post_html(data.content),
-            cover_image_url=data.cover_image_url,
-            status='DRAFT'
-        )
+        for attempt in range(SLUG_ATTEMPTS + 1):
+            slug = generate_unique_slug(base_slug_text, BlogPost, db.session, reserved=RESERVED_SLUGS)
+            if attempt == SLUG_ATTEMPTS:
+                slug = f"{slug}-{uuid4().hex[:8]}"
 
-        db.session.add(post)
-        db.session.flush()
+            post = BlogPost(
+                user_id=user_id,
+                title=data.title,
+                slug=slug,
+                summary=data.summary,
+                content=content,
+                cover_image_url=data.cover_image_url,
+                status='DRAFT'
+            )
+            try:
+                with db.session.begin_nested():
+                    db.session.add(post)
+                break
+            except IntegrityError:
+                # Outra requisição gravou o mesmo slug depois da consulta: comum no wrapped,
+                # em que o título do mês é o mesmo para todos
+                if attempt == SLUG_ATTEMPTS:
+                    raise
 
         if data.mentions:
             sync_post_mentions(post.id, data.mentions, db.session, BlogPostMention)
 
-        db.session.commit()
-        return BlogPostDetail.model_validate(post)
+        return post
 
     @staticmethod
     def update_post(post_id, user_id, data: PostUpdate) -> BlogPostDetail:

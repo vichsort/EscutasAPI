@@ -1,11 +1,31 @@
+import hashlib
+import json
+from datetime import datetime, timedelta, timezone
+from flask import current_app
+from requests.exceptions import RequestException
+from sqlalchemy import or_, update
+from sqlalchemy.dialects.postgresql import insert
+from spotipy.exceptions import SpotifyBaseException
 from app.extensions import db
-from app.models import User
-from app.utils import get_monthly_summary, generate_monthly_post_content
+from app.models import BlogPost, BlogPostMention, MonthlyWrapped, User
+from app.utils import get_monthly_summary, generate_monthly_post_content, sanitize_post_html, sync_post_mentions
+from app.utils.date_util import now_brasilia
 from app.services.spotify_service import SpotifyService
 from app.services.blog_service import BlogService
-from app.schemas.blog import PostCreate
-from app.exceptions import BusinessRuleError
+from app.schemas import PostCreate, WrappedOutput, WrappedResult
+from app.exceptions import BusinessRuleError, ConflictError
 from app.constants import MESES
+
+POST_ACTIONS = ('CREATED', 'UPDATED', 'KEPT')
+
+# Se o processo cair no meio, o mês volta a poder ser gerado depois disto
+GENERATION_TIMEOUT = timedelta(minutes=5)
+
+def _utc_now():
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
+def _post_hash(title, summary, content, cover_image_url) -> str:
+    return hashlib.sha256(json.dumps([title, summary, content, cover_image_url]).encode()).hexdigest()
 
 class WrappedService:
     """
@@ -14,73 +34,236 @@ class WrappedService:
     """
 
     @staticmethod
-    def generate_wrapped(user_id: str, month: int, year: int):
+    def get_wrapped(user_id, month: int, year: int) -> WrappedOutput:
+        record = MonthlyWrapped.query.filter_by(user_id=user_id, month=month, year=year).first()
+        if not record:
+            return WrappedOutput(month=month, year=year)
+        return WrappedOutput(**WrappedService._describe(record))
+
+    @staticmethod
+    def generate_wrapped(user_id, month: int, year: int) -> WrappedResult:
         user = db.session.get(User, user_id)
         if not user:
             raise BusinessRuleError("Usuário não encontrado.")
 
+        nome_mes = f"{MESES[month]} de {year}"
+        hoje = now_brasilia()
+        if (year, month) > (hoje.year, hoje.month):
+            raise BusinessRuleError(f"{nome_mes} ainda não começou.")
+
         stats = get_monthly_summary(user_id, month, year, db.session)
-        
-        if not stats or stats['total_reviews'] == 0:
-            raise BusinessRuleError(f"Você não possui avaliações suficientes em {month}/{year} para gerar um Wrapped.")
+        if not stats:
+            raise BusinessRuleError(
+                f"Você não tem reviews públicas em {nome_mes}. As privadas ficam fora do Wrapped."
+            )
+        if stats['best_review'].average_score is None:
+            raise BusinessRuleError(f"Nenhuma das suas reviews públicas de {nome_mes} tem nota.")
 
-        best_review = stats['best_review']
-        best_album_id = best_review.spotify_album_id
+        # Se o Spotify estiver recusando tudo, para aqui, antes de criar qualquer coisa
+        best_album = WrappedService._best_album(stats['best_review'])
 
-        if best_album_id.startswith('custom:'):
-            # Não existe no Spotify: vale o que foi gravado na review
-            best_album_name = best_review.album_name
-            best_album_artist = best_review.artist_name
-            best_album_cover = best_review.cover_url
-        else:
-            best_album_data = SpotifyService.get_client().album(best_album_id)
-            best_album_name = best_album_data['name']
-            best_album_artist = best_album_data['artists'][0]['name']
-            best_album_cover = best_album_data['images'][0]['url'] if best_album_data['images'] else None
+        started_at = WrappedService._start(user_id, month, year)
+        try:
+            record = MonthlyWrapped.query.filter_by(user_id=user_id, month=month, year=year)\
+                .populate_existing().one()
 
-        track_uris = [f"spotify:track:{track_id}" for track_id in stats['playlist_track_ids']]
+            WrappedService._sync_playlist(user, record, nome_mes, stats['playlist_track_ids'])
+            post_action = WrappedService._save_post(record, stats, best_album, (year, month) == (hoje.year, hoje.month))
 
-        # 4. Criar a Playlist no Spotify (sem faixas, não há playlist nem link)
-        nome_mes = MESES.get(month, "Mês")
-        playlist_url = None
+            return WrappedResult(
+                **{**WrappedService._describe(record), 'is_generating': False}, post_action=post_action
+            )
+        finally:
+            WrappedService._finish(user_id, month, year, started_at)
 
-        if track_uris:
-            playlist_name = f"Meus Favoritos: {nome_mes} / {year} - Escutas"
-            playlist_desc = f"A nata do que eu ouvi em {nome_mes} de {year}. Curadoria gerada automaticamente."
+    # - - - Uma geração por vez - - -
+    # A trava é uma coluna, e não um lock do Postgres: ele teria de segurar uma transação (ou a
+    # conexão, o que o PgBouncer não garante) durante as chamadas ao Spotify.
 
-            playlist_id = SpotifyService.create_user_playlist(user, playlist_name, playlist_desc)
-            # Playlist vazia ou pela metade não é linkada no post (o erro já foi para o log)
-            if playlist_id and SpotifyService.add_tracks_to_playlist(user, playlist_id, track_uris):
-                playlist_url = f"https://open.spotify.com/playlist/{playlist_id}"
-
-        # 5. Chama o Ghost Writer para gerar o Texto em HTML
-        title, summary, content = generate_monthly_post_content(
-            month=month,
-            year=year,
-            stats=stats,
-            best_album_name=best_album_name,
-            best_album_artist=best_album_artist,
-            playlist_url=playlist_url
+    @staticmethod
+    def _start(user_id, month, year) -> datetime:
+        now = _utc_now()
+        db.session.execute(
+            insert(MonthlyWrapped).values(user_id=user_id, month=month, year=year)
+            .on_conflict_do_nothing(constraint='uix_user_month_year_wrapped')
         )
+        started = db.session.execute(
+            update(MonthlyWrapped).where(
+                MonthlyWrapped.user_id == user_id, MonthlyWrapped.month == month, MonthlyWrapped.year == year,
+                or_(MonthlyWrapped.generating_since.is_(None),
+                    MonthlyWrapped.generating_since < now - GENERATION_TIMEOUT)
+            ).values(generating_since=now).execution_options(synchronize_session=False)
+        ).rowcount
+        db.session.commit()
 
-        # 6. Salva no Blog como Rascunho (DRAFT)
-        # O pulo do gato: já enviamos a capa do álbum de ouro e a menção polimórfica!
-        post_data = PostCreate(
+        if not started:
+            raise ConflictError("O Wrapped deste mês já está sendo gerado. Aguarde alguns instantes.")
+        return now
+
+    @staticmethod
+    def _finish(user_id, month, year, started_at):
+        db.session.rollback()
+        db.session.execute(
+            update(MonthlyWrapped).where(
+                MonthlyWrapped.user_id == user_id, MonthlyWrapped.month == month, MonthlyWrapped.year == year,
+                # Se o prazo venceu e outra requisição assumiu, a trava é dela
+                MonthlyWrapped.generating_since == started_at
+            ).values(generating_since=None).execution_options(synchronize_session=False)
+        )
+        db.session.commit()
+
+    # - - - Etapas - - -
+
+    @staticmethod
+    def _best_album(review) -> dict:
+        """Dados do melhor álbum do mês: os do Spotify ou, sem eles, os gravados na review."""
+        from_review = {
+            'id': review.spotify_album_id,
+            'name': review.album_name,
+            'artist': review.artist_name,
+            'cover': review.cover_url
+        }
+        if review.spotify_album_id.startswith('custom:'):
+            return from_review
+
+        try:
+            album = SpotifyService.get_client().album(review.spotify_album_id)
+        except (SpotifyBaseException, RequestException) as e:
+            current_app.logger.warning(f"[wrapped] álbum {review.spotify_album_id} sem dados do Spotify: {e!r}")
+            return from_review
+
+        return {
+            'id': review.spotify_album_id,
+            'name': album['name'],
+            'artist': album['artists'][0]['name'],
+            'cover': album['images'][0]['url'] if album['images'] else None
+        }
+
+    @staticmethod
+    def _sync_playlist(user, record, nome_mes: str, track_ids: list):
+        """
+        Deixa a playlist do mês com as faixas pedidas, criando-a se preciso. Cada passo é gravado
+        logo que o Spotify confirma: depois de uma falha, a próxima tentativa continua dali.
+        """
+        was_complete = record.playlist_url is not None
+        complete = WrappedService._apply_playlist_changes(user, record, nome_mes, track_ids)
+
+        if not complete:
+            record.playlist_status = 'OUTDATED' if was_complete and record.playlist_id else 'FAILED'
+        else:
+            record.playlist_status = 'READY' if track_ids else 'NO_TRACKS'
+        db.session.commit()
+
+    @staticmethod
+    def _apply_playlist_changes(user, record, nome_mes: str, track_ids: list) -> bool:
+        if record.playlist_id and track_ids:
+            exists = SpotifyService.restore_playlist(user, record.playlist_id)
+            if exists is None:
+                return False
+            if not exists:
+                record.playlist_id = None
+                record.playlist_track_ids = []
+                db.session.commit()
+
+        if not record.playlist_id:
+            if not track_ids:
+                return True
+            record.playlist_id = SpotifyService.create_user_playlist(
+                user,
+                f"Meus Favoritos: {nome_mes.replace(' de ', ' / ')} - Escutas",
+                f"A nata do que eu ouvi em {nome_mes}. Curadoria gerada automaticamente."
+            )
+            db.session.commit()
+            if not record.playlist_id:
+                return False
+
+        # Só a diferença, para não desfazer o que o usuário mudou na playlist pelo Spotify
+        placed = list(record.playlist_track_ids)
+        old = [t for t in placed if t not in track_ids]
+        new = [t for t in track_ids if t not in placed]
+
+        if old:
+            if not SpotifyService.remove_tracks_from_playlist(user, record.playlist_id, WrappedService._uris(old)):
+                return False
+            placed = [t for t in placed if t in track_ids]
+            record.playlist_track_ids = placed
+            db.session.commit()
+
+        # O Spotify aceita no máximo 100 por requisição
+        for i in range(0, len(new), 100):
+            batch = new[i:i + 100]
+            if not SpotifyService.add_tracks_to_playlist(user, record.playlist_id, WrappedService._uris(batch)):
+                return False
+            placed = placed + batch
+            record.playlist_track_ids = placed
+            db.session.commit()
+
+        return True
+
+    @staticmethod
+    def _uris(track_ids: list) -> list:
+        return [f"spotify:track:{track_id}" for track_id in track_ids]
+
+    @staticmethod
+    def _save_post(record, stats: dict, best_album: dict, is_current_month: bool) -> str:
+        """Cria o rascunho ou refaz o que ainda está como foi gerado. Devolve um de POST_ACTIONS."""
+        title, summary, content = generate_monthly_post_content(
+            month=record.month,
+            year=record.year,
+            stats=stats,
+            best_album_name=best_album['name'],
+            best_album_artist=best_album['artist'],
+            playlist_url=record.playlist_url,
+            is_current_month=is_current_month
+        )
+        data = PostCreate(
             title=title,
             summary=summary,
             content=content,
-            cover_image_url=best_album_cover,
-            slug=None, # O gerador inteligente de slug fará o trabalho
-            mentions=[
-                {"target_type": "ALBUM", "target_id": best_album_id, "target_name": best_album_name}
-            ]
+            cover_image_url=best_album['cover'],
+            mentions=[{"target_type": "ALBUM", "target_id": best_album['id'], "target_name": best_album['name']}]
         )
 
-        draft_post = BlogService.create_post(user, post_data)
+        # Trava a linha: um salvamento do editor entre a comparação e a gravação seria perdido
+        post = record.post_id and BlogPost.query.filter_by(id=record.post_id)\
+            .with_for_update().populate_existing().first()
 
-        # Retornamos o ID e o Slug do post recém-criado para o Front-end redirecionar o usuário
+        if not post:
+            post = BlogService.add_draft(record.user_id, data)
+            record.post_id = post.id
+            action = 'CREATED'
+        elif post.status == 'DRAFT' and WrappedService._hash_of(post) == record.post_hash:
+            post.title = data.title
+            post.summary = data.summary
+            post.content = sanitize_post_html(data.content)
+            post.cover_image_url = data.cover_image_url
+            sync_post_mentions(post.id, data.mentions, db.session, BlogPostMention)
+            action = 'UPDATED'
+        else:
+            action = 'KEPT'
+
+        if action != 'KEPT':
+            record.post_hash = WrappedService._hash_of(post)
+        record.generated_at = _utc_now()
+        db.session.commit()
+        return action
+
+    @staticmethod
+    def _hash_of(post) -> str:
+        return _post_hash(post.title, post.summary, post.content, post.cover_image_url)
+
+    @staticmethod
+    def _describe(record) -> dict:
+        post = db.session.get(BlogPost, record.post_id) if record.post_id else None
+        since = record.generating_since
         return {
-            "post_id": draft_post.id,
-            "post_slug": draft_post.slug,
-            "playlist_url": playlist_url
+            'month': record.month,
+            'year': record.year,
+            'is_generating': bool(since and since >= _utc_now() - GENERATION_TIMEOUT),
+            'generated_at': record.generated_at,
+            'post_id': post.id if post else None,
+            'post_slug': post.slug if post else None,
+            'post_status': post.status if post else None,
+            'playlist_url': record.playlist_url,
+            'playlist_status': record.playlist_status
         }

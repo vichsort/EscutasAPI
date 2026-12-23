@@ -10,16 +10,9 @@ Só o que falta fazer. O que já foi feito está no histórico do git, na branch
 - [ ] Configurar `ProxyFix` se a API ficar atrás de proxy; sem ele, todos dividem a mesma cota de login.
 - [ ] Se usar PgBouncer, conferir se ele aceita o parâmetro `options` da conexão (`SQLALCHEMY_ENGINE_OPTIONS`, em `config.py`).
 
-## Telas que faltam
+## Funções prontas sem tela
 
-Em ordem sugerida. "Já existe" é código pronto que nenhuma tela usa: comece por ele.
-
-### 6. Wrapped
-
-- [ ] Tela para escolher o mês, gerar e abrir o rascunho. Já existe: `wrapped_store.js` e `POST /api/wrapped/generate-monthly`.
-- [ ] Gerar de novo o mesmo mês cria outra playlist e outro rascunho.
-
-## Outras funções prontas sem tela
+Código pronto que nenhuma tela usa: comece por ele.
 
 | Função | API | Front |
 |---|---|---|

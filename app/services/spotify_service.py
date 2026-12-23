@@ -336,6 +336,38 @@ class SpotifyService:
             return False
 
     @staticmethod
+    def remove_tracks_from_playlist(user, playlist_id: str, track_uris: list):
+        """Tira faixas (URIs) de uma playlist do usuário (DELETE /playlists/{id}/items)."""
+        sp = SpotifyService.get_client(user)
+
+        try:
+            for i in range(0, len(track_uris), 100):
+                sp.playlist_remove_all_occurrences_of_items(playlist_id=playlist_id, items=track_uris[i:i + 100])
+            return True
+        except Exception as e:
+            current_app.logger.error(f"[spotify_playlist] erro ao tirar faixas da playlist={playlist_id}: {repr(e)}")
+            return False
+
+    @staticmethod
+    def restore_playlist(user, playlist_id: str):
+        """
+        Garante que a playlist está na biblioteca do usuário (PUT /me/library). No Spotify, apagar
+        é só deixar de seguir: ela continua existindo, e salvá-la de novo a traz de volta. O escopo
+        é o mesmo de criar; para saber se foi apagada seria preciso pedir playlist-read-private.
+        Devolve False se ela não existe mais, e None se não deu para saber.
+        """
+        sp = SpotifyService.get_client(user)
+
+        try:
+            sp.current_user_follow_playlist(playlist_id)
+            return True
+        except Exception as e:
+            if isinstance(e, SpotifyException) and e.http_status == 404:
+                return False
+            current_app.logger.error(f"[spotify_playlist] erro ao recuperar a playlist={playlist_id}: {repr(e)}")
+            return None
+
+    @staticmethod
     def maybe_refresh_token(user):
         """
         Renova o token do Spotify se estiver vencido ou perto disso.
