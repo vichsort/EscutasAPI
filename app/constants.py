@@ -1,3 +1,7 @@
+# Nome do app, que aparece na playlist do Wrapped no Spotify. No front, a marca fica em
+# src/constants/brand_constants.js: mude os dois juntos
+APP_NAME = "Escutas"
+
 # Regras de Curadoria da Comunidade para classificar ou desclassificar um album.
 # Quantos votos líquidos (votos positivos - votos negativos) são necessários 
 # para a comunidade alterar o status de um álbum na Platina.

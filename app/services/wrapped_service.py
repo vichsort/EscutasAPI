@@ -8,7 +8,7 @@ from app.utils.date_util import now_brasilia
 from app.services.spotify_service import SpotifyService
 from app.schemas import WrappedOutput
 from app.exceptions import BusinessRuleError, ConflictError
-from app.constants import MESES
+from app.constants import APP_NAME, MESES
 
 # Se o processo cair no meio, o mês volta a poder ser gerado depois disto
 GENERATION_TIMEOUT = timedelta(minutes=5)
@@ -156,7 +156,7 @@ class WrappedService:
                 return True
             record.playlist_id = SpotifyService.create_user_playlist(
                 user,
-                f"Meus Favoritos: {nome_mes.replace(' de ', ' / ')} - Escutas",
+                f"Meus Favoritos: {nome_mes.replace(' de ', ' / ')} - {APP_NAME}",
                 f"A nata do que eu ouvi em {nome_mes}. Curadoria gerada automaticamente."
             )
             db.session.commit()
