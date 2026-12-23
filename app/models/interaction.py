@@ -24,6 +24,15 @@ def on_public_content(model):
         filters.append(on('COMMENT', db.select(Comment.id).where(on_public_content(Comment))))
     return or_(*filters)
 
+def vote_counts(upvotes=0, downvotes=0, user_vote=None):
+    """Votos de um alvo como a API responde. user_vote é o de quem pede: 1, -1 ou None."""
+    return {
+        "upvotes": upvotes,
+        "downvotes": downvotes,
+        "score": upvotes - downvotes,
+        "user_vote": user_vote
+    }
+
 class Comment(db.Model):
     """
     Tabela polimórfica de comentários. 
@@ -45,7 +54,8 @@ class Comment(db.Model):
     # Relacionamento para acessar os dados do autor facilmente
     author = db.relationship('User', backref=db.backref('comments', lazy=True))
 
-    def to_dict(self):
+    def to_dict(self, votes=None):
+        """votes: contagem no formato de vote_counts(); sem ela, o comentário sai sem votos."""
         return {
             "id": str(self.id),
             "user_id": str(self.user_id),
@@ -56,7 +66,8 @@ class Comment(db.Model):
                 "avatar_url": self.author.avatar_url if self.author else None
             },
             "content": self.content,
-            "created_at": iso_utc(self.created_at)
+            "created_at": iso_utc(self.created_at),
+            "votes": votes or vote_counts()
         }
 
 class Vote(db.Model):

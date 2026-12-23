@@ -6,6 +6,7 @@ from sqlalchemy.orm import joinedload
 from app.extensions import db
 from app.schemas import PaginatedCommentResponse
 from app.models import Comment, Vote, AlbumReview, BlogPost
+from app.models.interaction import vote_counts
 from app.serialization import iso_utc
 from app.exceptions import BusinessRuleError, ResourceNotFoundError
 
@@ -119,8 +120,10 @@ class InteractionService:
             last = paginacao.items[-1]
             next_cursor = f"{iso_utc(last.created_at)}|{last.id}"
 
+        votes = InteractionService._count_votes('COMMENT', [c.id for c in paginacao.items], viewer_id)
+
         return PaginatedCommentResponse(
-            items=[c.to_dict() for c in paginacao.items],
+            items=[c.to_dict(votes.get(c.id)) for c in paginacao.items],
             total=comments.count() if cursor else paginacao.total,
             page=paginacao.page,
             pages=paginacao.pages,
@@ -149,13 +152,19 @@ class InteractionService:
         comentários: target_id não tem chave estrangeira, então o banco não faz isso.
         Não faz commit: entra na mesma transação da exclusão do alvo.
         """
-        comments = Comment.query.filter_by(target_type=target_type, target_id=target_id)
+        InteractionService.delete_for_targets(target_type, [target_id])
+
+    @staticmethod
+    def delete_for_targets(target_type: str, target_ids):
+        """O mesmo que delete_for_target para vários alvos: uma lista de ids ou um select deles."""
+        comments = Comment.query.filter(Comment.target_type == target_type, Comment.target_id.in_(target_ids))
         Vote.query.filter(
             Vote.target_type == 'COMMENT',
             Vote.target_id.in_(comments.with_entities(Comment.id))
         ).delete(synchronize_session=False)
         comments.delete(synchronize_session=False)
-        Vote.query.filter_by(target_type=target_type, target_id=target_id).delete(synchronize_session=False)
+        Vote.query.filter(Vote.target_type == target_type, Vote.target_id.in_(target_ids))\
+            .delete(synchronize_session=False)
 
     @staticmethod
     def toggle_vote(user_id: str, target_id: str, target_type: str, value: int):
@@ -206,15 +215,23 @@ class InteractionService:
         """
         valid_type = InteractionService._validate_target(target_id, target_type, viewer_id)
 
-        upvotes, downvotes, user_vote = db.session.query(
+        target_id = uuid.UUID(str(target_id))
+        return InteractionService._count_votes(valid_type, [target_id], viewer_id).get(target_id) or vote_counts()
+
+    @staticmethod
+    def _count_votes(target_type: str, target_ids: list, viewer_id=None) -> dict:
+        """
+        {id: votos} de vários alvos do mesmo tipo, em uma consulta só. Quem não tem voto fica de fora.
+        Não confere a visibilidade: quem chama já validou os alvos.
+        """
+        if not target_ids:
+            return {}
+
+        rows = db.session.query(
+            Vote.target_id,
             func.count().filter(Vote.value == 1),
             func.count().filter(Vote.value == -1),
             func.max(Vote.value).filter(Vote.user_id == viewer_id)
-        ).filter(Vote.target_id == target_id, Vote.target_type == valid_type).one()
+        ).filter(Vote.target_type == target_type, Vote.target_id.in_(target_ids)).group_by(Vote.target_id)
 
-        return {
-            "upvotes": upvotes,
-            "downvotes": downvotes,
-            "score": upvotes - downvotes,
-            "user_vote": user_vote
-        }
+        return {target_id: vote_counts(*counts) for target_id, *counts in rows}

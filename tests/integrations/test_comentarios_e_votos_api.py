@@ -105,8 +105,8 @@ def test_autores_dos_comentarios_vem_numa_consulta_so(client, review):
         event.remove(db.engine, "before_cursor_execute", anotar)
 
     assert {c["author"]["display_name"] for c in itens} == {f"Pessoa {i}" for i in range(4)}
-    # A da review, a dos comentários, já com os autores, e a do total
-    assert len(consultas) == 3, consultas
+    # A da review, a dos comentários, já com os autores, a do total e a dos votos da página
+    assert len(consultas) == 4, consultas
 
 
 # ---------------- ordem e "Carregar Mais" ----------------
@@ -232,6 +232,50 @@ def test_voto_simultaneo_nao_da_erro(client, dono, review, primeiro, segundo):
     assert resposta.status_code == 200
     assert resposta.get_json()["data"]["counts"]["user_vote"] == segundo
     assert Vote.query.count() == 1
+
+
+# ---------------- votos na lista de comentários ----------------
+
+SEM_VOTOS = {"upvotes": 0, "downvotes": 0, "score": 0, "user_vote": None}
+
+
+def test_lista_traz_os_votos_de_cada_comentario_e_o_de_quem_ve(client, dono, outro, review):
+    _comentar_em_serie(dono, review, 2)
+    votado = Comment.query.filter_by(content="c1").one()
+    _votar(client, dono, votado, 1, tipo="COMMENT")
+    _votar(client, outro, votado, -1, tipo="COMMENT")
+
+    def votos(headers=None):
+        return {c["content"]: c["votes"] for c in _listar(client, review, headers).get_json()["data"]}
+
+    totais = {"upvotes": 1, "downvotes": 1, "score": 0}
+    assert votos(_h(dono)) == {"c1": {**totais, "user_vote": 1}, "c0": SEM_VOTOS}
+    assert votos(_h(outro))["c1"] == {**totais, "user_vote": -1}
+    assert votos() == {"c1": {**totais, "user_vote": None}, "c0": SEM_VOTOS}
+
+
+def test_comentario_novo_ja_vem_sem_votos(client, dono, review):
+    resposta = client.post("/api/interactions/comment", headers=_h(dono), json={
+        "target_id": str(review.id), "target_type": "REVIEW", "content": "oi"})
+
+    assert resposta.get_json()["data"]["votes"] == SEM_VOTOS
+
+
+def test_votos_da_lista_saem_em_uma_consulta_so(client, dono, review):
+    _comentar_em_serie(dono, review, 5)
+    consultas = []
+
+    def anotar(conn, cursor, statement, *args):
+        if "FROM votes" in statement:
+            consultas.append(statement)
+
+    event.listen(db.engine, "before_cursor_execute", anotar)
+    try:
+        assert len(_listar(client, review, _h(dono)).get_json()["data"]) == 5
+    finally:
+        event.remove(db.engine, "before_cursor_execute", anotar)
+
+    assert len(consultas) == 1
 
 
 # ---------------- exclusões ----------------

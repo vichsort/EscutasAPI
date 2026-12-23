@@ -7,6 +7,7 @@ from tests.contract.contrato import (
     assert_contrato, assert_inteiro_ou_nulo, assert_iso_datetime, assert_numero, dados_da,
 )
 
+CONTAGEM = {"upvotes": int, "downvotes": int, "score": int, "user_vote": assert_inteiro_ou_nulo}
 COMENTARIO = {
     "id": str,
     "user_id": str,
@@ -14,8 +15,9 @@ COMENTARIO = {
     "author": {"id": str, "display_name": str, "avatar_url": str},
     "content": str,
     "created_at": assert_iso_datetime,
+    # CommentItem.vue, com o mesmo VoteButtons.vue da review
+    "votes": CONTAGEM,
 }
-CONTAGEM = {"upvotes": int, "downvotes": int, "score": int, "user_vote": assert_inteiro_ou_nulo}
 
 ALBUM_EM_DESTAQUE = {
     "spotify_album_id": str,
@@ -82,6 +84,17 @@ def test_votar(api, criar_review):
     contagem = dados_da(api.get(f"/api/interactions/REVIEW/{review_id}/votes"))
     assert_contrato(contagem, CONTAGEM)
     assert contagem["user_vote"] == 1
+
+
+def test_votar_em_comentario(api, comentar):
+    # interaction_store.js (toggleCommentVote) troca comment.votes por response.counts
+    review_id, comentario = comentar()
+    voto = {"target_id": comentario["id"], "target_type": "COMMENT", "value": -1}
+
+    contagem = dados_da(api.post("/api/interactions/vote", json=voto))["counts"]
+
+    assert_contrato(contagem, CONTAGEM)
+    assert dados_da(api.get(f"/api/interactions/REVIEW/{review_id}/comments"))[0]["votes"] == contagem
 
 
 def test_visitante_le_comentarios_e_votos(app, api, comentar):
