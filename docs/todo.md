@@ -4,7 +4,7 @@ O que falta fazer. O que já foi feito está no histórico do git, na branch `in
 
 ## Antes de subir para produção
 
-- [ ] Testar no navegador com a API ligada: editor do blog (criar, sair, voltar, publicar), menção `@`, calendário e "Ouvindo agora".
+- [x] Testar no navegador com a API ligada: editor do blog (criar, sair, voltar, publicar), menção `@`, calendário e "Ouvindo agora".
 - [ ] Fazer backup do banco antes do `flask db upgrade`: a limpeza do HTML dos posts antigos não tem volta.
 - [ ] Rodar `SHOW timezone` no banco. Se não for UTC, as datas já gravadas precisam de conversão.
 - [ ] Subir a API e o front juntos: o formato das respostas mudou.
@@ -26,7 +26,7 @@ O que falta fazer. O que já foi feito está no histórico do git, na branch `in
 **Menores**
 - [ ] A medalha de platina pode sumir por até 1 h, e voltar com outra data, quando um álbum novo do artista entra no banco (`app/services/artist_service.py`).
 - [ ] Filtrar a biblioteca troca também as "Recentes" da barra lateral: as duas usam `currentReviews`.
-- [ ] "Ouvindo agora" mantém esse título com a música pausada; a API já manda `is_playing`.
+- [x] "Ouvindo agora" mantém esse título com a música pausada; a API já manda `is_playing`.
 - [ ] As sugestões da home não tiram álbuns já avaliados e ficam 10 minutos em cache.
 - [ ] Álbum com mais de um disco: as faixas saem intercaladas (1, 1, 2, 2) e o wrapped pode desempatar errado. Precisa de coluna nova para o número do disco.
 - [ ] O HTML dos posts aceita qualquer `class`, então um link pode cobrir a tela inteira (`app/utils/html_util.py`). Não executa script.
