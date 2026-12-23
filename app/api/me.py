@@ -87,7 +87,10 @@ def set_monthly_title(current_user):
 @me_bp.route('/monthly-title/generate', methods=['POST'])
 @require_auth
 def generate_my_title(current_user):
-    """Gera automaticamente o título do mês baseado no gosto musical."""
+    """
+    Sorteia uma sugestão de título para o mês, sem gravar: para gravar, POST /monthly-title.
+    Payload: {"month": 5, "year": 2026, "previous": "Vibe Rock"}; previous, opcional, é o título a não repetir.
+    """
     payload = request.json or {}
     month = payload.get('month')
     year = payload.get('year')
@@ -95,13 +98,14 @@ def generate_my_title(current_user):
     if not month or not year:
         raise BusinessRuleError("Mês e ano são necessários.")
 
-    meta = MetaService.generate_automatic_monthly_title(
-        user_id=current_user.id, 
-        month=int(month), 
-        year=int(year)
+    title = MetaService.suggest_monthly_title(
+        user_id=current_user.id,
+        month=int(month),
+        year=int(year),
+        previous=payload.get('previous')
     )
 
     return success_response(
-        data=meta.to_dict(),
-        message=f"Título '{meta.title}' gerado com sucesso!"
+        data={"month": int(month), "year": int(year), "title": title},
+        message="Título sorteado."
     )

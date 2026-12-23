@@ -98,6 +98,34 @@ MONTH_TITLE_PRESETS = [
     "{genre} on fire"
 ]
 
+# Usados quando as reviews do mês não têm gênero: o {artist} é o artista com mais reviews no mês
+MONTH_TITLE_ARTIST_PRESETS = [
+    "Mês de {artist}",
+    "Só {artist}",
+    "Vibe {artist}",
+    "Era {artist}",
+    "Modo {artist}",
+    "Imersão em {artist}",
+    "Overdose de {artist}",
+    "{artist} sem parar",
+    "{artist} no repeat",
+    "{artist} on fire"
+]
+
+# Para quando nem gênero nem artista cabem no título
+MONTH_TITLE_DEFAULTS = [
+    "Mês de Descobertas",
+    "Fones no Talo",
+    "Trilha do Mês",
+    "Um Mês em Alto Volume",
+    "Só Mais um Disco",
+    "Do Lado A ao Lado B",
+    "Play Sem Pausa",
+    "Agulha no Disco",
+    "Ouvidos Bem Abertos",
+    "Sem Pular Faixa"
+]
+
 # Palavras chave que são consumidas em utils/text_util.py para classificar ou 
 # limpar os títulos dos álbuns e faixas, e que são armazenadas aqui para facilitar a manutenção.
 # Se um álbum tem um desses termos no título, ele pode ser classificado como não-canônico 

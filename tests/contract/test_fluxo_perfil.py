@@ -105,6 +105,48 @@ def test_titulo_do_mes(api):
     assert dados_da(api.get("/api/users/me/monthly-title", query_string=mes))["title"] == "Fase do Jazz"
 
 
+def test_titulo_traz_o_mes_a_que_pertence(api, criar_review):
+    # users_store.js e CalendarMonthTitle.vue comparam month e year com o mês na tela
+    mes = {"month": 4, "year": 2026}
+    criar_review(listened_date="15/04/2026")
+
+    assert dados_da(api.get("/api/users/me/monthly-title", query_string=mes)) == {**mes, "title": None}
+    assert dados_da(api.post("/api/me/monthly-title", json={**mes, "title": "Jazz"})) == {**mes, "title": "Jazz"}
+
+    gerado = dados_da(api.post("/api/me/monthly-title/generate", json=mes))
+    assert_contrato(gerado, {"month": int, "year": int, "title": str})
+    assert (gerado["month"], gerado["year"]) == (4, 2026)
+    # É só uma sugestão: o salvo não muda
+    assert dados_da(api.get("/api/users/me/monthly-title", query_string=mes)) == {**mes, "title": "Jazz"}
+
+
+def test_sortear_titulo_usa_o_artista_nao_grava_e_nao_repete(api, criar_review, spotify):
+    # Gênero vazio, como o Spotify responde hoje; a review privada também conta
+    spotify.artist.return_value = {**spotify.artist.return_value, "genres": []}
+    mes = {"month": 4, "year": 2026}
+    criar_review(listened_date="15/04/2026", is_private=True)
+
+    anterior = None
+    for _ in range(20):
+        titulo = dados_da(api.post("/api/me/monthly-title/generate", json={**mes, "previous": anterior}))["title"]
+        assert "Banda" in titulo and titulo != anterior
+        anterior = titulo
+
+    assert dados_da(api.get("/api/users/me/monthly-title", query_string=mes))["title"] is None
+
+
+def test_gerar_titulo_sem_reviews_explica_e_preserva_o_que_existe(api):
+    mes = {"month": 4, "year": 2026}
+    api.post("/api/me/monthly-title", json={**mes, "title": "Escrito à mão"})
+
+    resposta = api.post("/api/me/monthly-title/generate", json=mes)
+
+    assert resposta.status_code == 400
+    # A tela mostra esta mensagem como veio
+    assert resposta.get_json()["message"] == "Você ainda não tem reviews neste mês para gerar um título."
+    assert dados_da(api.get("/api/users/me/monthly-title", query_string=mes))["title"] == "Escrito à mão"
+
+
 def test_titulo_automatico_com_genero_de_nome_longo(api, criar_review, spotify):
     # Gênero real do Spotify; a coluna do título aceita 30 caracteres
     spotify.artist.return_value = {
