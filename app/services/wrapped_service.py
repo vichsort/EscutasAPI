@@ -52,12 +52,18 @@ class WrappedService:
             raise BusinessRuleError(f"{nome_mes} ainda não começou.")
 
         stats = get_monthly_summary(user_id, month, year, db.session)
+        problem = None
         if not stats:
-            raise BusinessRuleError(
-                f"Você não tem reviews públicas em {nome_mes}. As privadas ficam fora do Wrapped."
-            )
-        if stats['best_review'].average_score is None:
-            raise BusinessRuleError(f"Nenhuma das suas reviews públicas de {nome_mes} tem nota.")
+            problem = f"Você não tem reviews públicas em {nome_mes}. As privadas ficam fora do Wrapped."
+        elif stats['best_review'].average_score is None:
+            problem = f"Nenhuma das suas reviews públicas de {nome_mes} tem nota."
+        if problem:
+            # A playlist de uma geração anterior é pública: o que deixou de ser público sai dela mesmo assim
+            public_ids = stats['playlist_track_ids'] if stats else []
+            if not WrappedService._remove_hidden_tracks(user, month, year, nome_mes, public_ids):
+                problem += (" O Spotify falhou, e as faixas das que deixaram de ser públicas ainda estão na playlist."
+                            " Tente de novo.")
+            raise BusinessRuleError(problem)
 
         # Se o Spotify estiver recusando tudo, para aqui, antes de criar qualquer coisa
         best_album = WrappedService._best_album(stats['best_review'])
@@ -153,6 +159,26 @@ class WrappedService:
         else:
             record.playlist_status = 'READY' if track_ids else 'NO_TRACKS'
         db.session.commit()
+
+    @staticmethod
+    def _remove_hidden_tracks(user, month: int, year: int, nome_mes: str, public_ids: list) -> bool:
+        """Tira da playlist do mês, se houver, as faixas fora de public_ids. False se o Spotify falhar."""
+        def find_record():
+            return MonthlyWrapped.query.filter_by(user_id=user.id, month=month, year=year)\
+                .populate_existing().first()
+
+        record = find_record()
+        if not record or set(record.playlist_track_ids) <= set(public_ids):
+            return True
+
+        started_at = WrappedService._start(user.id, month, year)
+        try:
+            record = find_record()
+            kept = [t for t in record.playlist_track_ids if t in public_ids]
+            WrappedService._sync_playlist(user, record, nome_mes, kept)
+            return record.playlist_status in ('READY', 'NO_TRACKS')
+        finally:
+            WrappedService._finish(user.id, month, year, started_at)
 
     @staticmethod
     def _apply_playlist_changes(user, record, nome_mes: str, track_ids: list) -> bool:

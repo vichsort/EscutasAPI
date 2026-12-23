@@ -139,7 +139,7 @@ class BlogService:
     @staticmethod
     def list_user_posts(user, page=1, per_page=10, status=None) -> PaginatedBlogPostResponse:
         """Lista posts do usuário logado, opcionalmente filtrado por status."""
-        query = BlogPost.query.filter_by(user_id=user.id).order_by(BlogPost.created_at.desc())
+        query = BlogPost.query.filter_by(user_id=user.id).order_by(BlogPost.created_at.desc(), BlogPost.id)
         
         if status:
             query = query.filter_by(status=status)

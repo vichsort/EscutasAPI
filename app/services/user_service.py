@@ -37,7 +37,7 @@ class UserService:
     def get_user_profile(user_uuid: str, request_user_id: Optional[str] = None) -> Optional[UserProfile]:
         """
         Busca um usuário específico pelo UUID. Para quem não é o dono, as contagens e os
-        ranks consideram só reviews públicas e posts publicados.
+        ranks consideram só reviews públicas, posts publicados e o que foi comentado e votado neles.
         Retorna um objeto Pydantic UserProfile ou None.
         """
         user = db.session.get(User, user_uuid)
@@ -50,10 +50,13 @@ class UserService:
             return profile
 
         review_count, post_count = user.public_review_count, user.public_blog_post_count
+        comment_count, vote_count = user.public_comment_count, user.public_vote_count
         return profile.model_copy(update={
             'review_count': review_count,
             'blog_post_count': post_count,
-            'ranks': user.ranks_for(review_count, post_count),
+            'comment_count': comment_count,
+            'vote_count': vote_count,
+            'ranks': user.ranks_for(review_count, post_count, comment_count, vote_count),
         })
 
     @staticmethod

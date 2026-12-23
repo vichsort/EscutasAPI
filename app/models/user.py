@@ -70,22 +70,32 @@ class User(db.Model):
 
     @property
     def comment_count(self):
-        """Conta quantos comentários o usuário já fez na plataforma"""
+        """Todos os comentários, inclusive em conteúdo privado: só para o próprio dono"""
         from app.models.interaction import Comment
         return db.session.query(Comment).filter_by(user_id=self.id).count()
 
     @property
+    def public_comment_count(self):
+        from app.models.interaction import Comment, on_public_content
+        return db.session.query(Comment).filter(Comment.user_id == self.id, on_public_content(Comment)).count()
+
+    @property
     def vote_count(self):
-        """Conta quantos votos (up/down) o usuário já distribuiu"""
+        """Todos os votos, inclusive em conteúdo privado: só para o próprio dono"""
         from app.models.interaction import Vote
         return db.session.query(Vote).filter_by(user_id=self.id).count()
 
     @property
+    def public_vote_count(self):
+        from app.models.interaction import Vote, on_public_content
+        return db.session.query(Vote).filter(Vote.user_id == self.id, on_public_content(Vote)).count()
+
+    @property
     def ranks(self):
         """Ranks/badges com tudo que o usuário fez, inclusive o privado: só para o próprio dono"""
-        return self.ranks_for(self.review_count, self.blog_post_count)
+        return self.ranks_for(self.review_count, self.blog_post_count, self.comment_count, self.vote_count)
 
-    def ranks_for(self, review_count, post_count):
+    def ranks_for(self, review_count, post_count, comment_count, vote_count):
         """
         Calcula e retorna os ranks/badges do usuário dinamicamente
         com base nas constantes e estatísticas atuais.
@@ -114,10 +124,8 @@ class User(db.Model):
 
         user_ranks['post'] = get_rank_title('POST', post_count)
         
-        comment_count = getattr(self, 'comment_count', 0)
         user_ranks['comment'] = get_rank_title('COMMENT', comment_count)
         
-        vote_count = getattr(self, 'vote_count', 0)
         user_ranks['vote'] = get_rank_title('VOTE', vote_count)
 
         # Retorna apenas os ranks que o usuário efetivamente conquistou (remove os Nones)

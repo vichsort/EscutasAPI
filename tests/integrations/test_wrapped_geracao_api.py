@@ -172,6 +172,67 @@ def test_mes_so_com_privadas_nao_gera(gerar, avaliar, spotify):
     spotify.current_user_playlist_create.assert_not_called()
 
 
+def test_todas_viraram_privadas_esvazia_a_playlist(gerar, consultar, avaliar, spotify, test_db):
+    a, b = avaliar("a"), avaliar("b")
+    gerar()
+    a.is_private = b.is_private = True
+    test_db.session.commit()
+
+    assert "públicas" in gerar(status=400)["message"]
+
+    assert sorted(removidas(spotify)) == ["a.1", "b.1"]
+    situacao = consultar()
+    assert (situacao["playlist_status"], situacao["playlist_url"]) == ("NO_TRACKS", None)
+    assert situacao["is_generating"] is False
+
+    # Já vazia: pedir de novo não volta ao Spotify
+    gerar(status=400)
+    assert len(removidas(spotify)) == 2
+
+
+def test_falha_ao_esvaziar_avisa_e_tenta_de_novo_na_proxima(gerar, consultar, avaliar, spotify, test_db):
+    a = avaliar("a")
+    gerar()
+    a.is_private = True
+    test_db.session.commit()
+    spotify.playlist_remove_all_occurrences_of_items.side_effect = RuntimeError("Spotify fora")
+
+    assert "ainda estão na playlist" in gerar(status=400)["message"]
+    # O link continua à mostra: as faixas ainda estão lá
+    assert (consultar()["playlist_status"], consultar()["playlist_url"]) == ("OUTDATED", f"{LINK}playlist1")
+
+    spotify.playlist_remove_all_occurrences_of_items.side_effect = None
+    assert "ainda estão na playlist" not in gerar(status=400)["message"]
+    assert consultar()["playlist_status"] == "NO_TRACKS"
+
+
+def test_playlist_esvaziada_volta_a_ser_usada(gerar, avaliar, spotify, test_db):
+    a = avaliar("a")
+    gerar()
+    a.is_private = True
+    test_db.session.commit()
+    gerar(status=400)
+    a.is_private = False
+    test_db.session.commit()
+
+    dados = gerar()
+
+    assert (dados["playlist_status"], dados["playlist_url"]) == ("READY", f"{LINK}playlist1")
+    assert adicionadas(spotify) == ["a.1", "a.1"]
+
+
+def test_sem_nenhuma_media_tambem_tira_as_que_viraram_privadas(gerar, avaliar, spotify, test_db):
+    a = avaliar("a")
+    gerar()
+    a.is_private = True
+    test_db.session.commit()
+    avaliar("sem_media", average_score=None)
+
+    assert "nota" in gerar(status=400)["message"]
+
+    assert removidas(spotify) == ["a.1"]
+
+
 def test_review_sem_media_nao_e_a_melhor(gerar, avaliar, test_db):
     avaliar("boa", nota=7)
     avaliar("sem_media", average_score=None)

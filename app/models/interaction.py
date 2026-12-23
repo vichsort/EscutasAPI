@@ -1,8 +1,28 @@
 import uuid
 from datetime import datetime, timezone
+from sqlalchemy import and_, or_
 from sqlalchemy.dialects.postgresql import UUID
 from app.extensions import db
 from app.serialization import iso_utc
+
+def on_public_content(model):
+    """
+    Filtro para Comment ou Vote: só o que foi feito em review pública ou post publicado.
+    O voto em comentário segue a visibilidade do conteúdo onde o comentário está.
+    """
+    from app.models.post import BlogPost
+    from app.models.review import AlbumReview
+
+    def on(target_type, target_ids):
+        return and_(model.target_type == target_type, model.target_id.in_(target_ids))
+
+    filters = [
+        on('REVIEW', db.select(AlbumReview.id).where(AlbumReview.is_private == False)),
+        on('POST', db.select(BlogPost.id).where(BlogPost.status == 'PUBLISHED')),
+    ]
+    if model is Vote:
+        filters.append(on('COMMENT', db.select(Comment.id).where(on_public_content(Comment))))
+    return or_(*filters)
 
 class Comment(db.Model):
     """
