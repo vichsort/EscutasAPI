@@ -2,7 +2,7 @@ from flask import Blueprint, request
 from app.extensions import limiter
 from app.utils import success_response, paginated_response, require_auth, ensure_spotify_token
 from app.utils.viewer_util import optional_viewer_id
-from app.services import AlbumService, CurationService, CustomAlbumService, ReviewService
+from app.services import AlbumService, CustomAlbumService, ReviewService
 from app.exceptions import BusinessRuleError, ResourceNotFoundError
 from app.schemas import AlbumReviewsQuery, CurationVoteInput, CustomAlbumCreate
 
@@ -66,23 +66,29 @@ def get_album_reviews(spotify_id):
 
 @albums_bp.route('/<spotify_id>/curate', methods=['POST'])
 @require_auth
+@limiter.limit("30 per minute")
 def curate_album(current_user, spotify_id):
     """
-    Registra o voto do usuário sobre o status de Platina do álbum.
+    Registra ou troca o voto do usuário sobre o status de Platina do álbum.
     Body: {"is_canonical": true/false}
     """
     payload = CurationVoteInput.model_validate(request.json or {})
     
-    CurationService.register_vote(
-        user_id=current_user.id,
-        spotify_album_id=spotify_id,
-        is_canonical=payload.is_canonical
-    )
+    curation = AlbumService.curate(current_user, spotify_id, payload.is_canonical)
 
     return success_response(
         message="Voto de curadoria registrado. A comunidade agradece!",
-        data={"is_canonical": payload.is_canonical}
+        data=curation.model_dump(mode='json')
     )
+
+@albums_bp.route('/<spotify_id>/curate', methods=['DELETE'])
+@require_auth
+@limiter.limit("30 per minute")
+def remove_curation_vote(current_user, spotify_id):
+    """Retira o voto do usuário."""
+    curation = AlbumService.curate(current_user, spotify_id, None)
+
+    return success_response(message="Voto retirado.", data=curation.model_dump(mode='json'))
 
 @albums_bp.route('/custom', methods=['POST'])
 @require_auth

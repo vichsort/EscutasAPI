@@ -62,6 +62,16 @@ REVIEW_NA_LISTA = {
 ALBUM_NO_CARD = {"id": str, "name": str, "artist": str, "cover_url": str}
 
 
+# AlbumCuration.vue; my_vote é nulo para quem não votou
+CURADORIA = {
+    "is_canonical": bool,
+    "counts_for_platinum": bool,
+    "my_vote": type(None),
+    "votes_for": int,
+    "votes_against": int,
+}
+
+
 def test_me(api):
     # UserHeader.vue; `id` é comparado com o user_id da review para saber quem é o dono
     assert_contrato(dados_da(api.get("/api/me")), {
@@ -100,6 +110,7 @@ def test_detalhes_do_album(api):
         **ALBUM_NO_CARD,
         "spotify_artist_id": str,
         "artists": ARTISTAS,
+        "curation": CURADORIA,
         "release_date": str,
         "tracks": [{
             "id": str,

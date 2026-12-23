@@ -1,4 +1,5 @@
 from typing import Optional
+from sqlalchemy.dialects.postgresql import insert
 from app.extensions import cache, db
 from app.services.curation_service import CurationService
 from app.services.spotify_service import SpotifyService
@@ -223,6 +224,69 @@ class ArtistService:
             "artist": {"name": artist.name, "image_url": artist.image_url},
             "stats": ArtistService.get_progress_stats(user.id, [artist_id])[artist_id]
         })
+
+    @staticmethod
+    def _required_from_db(artist_id: str) -> dict:
+        """Os discos que contam para a platina do artista, com os votos de agora."""
+        albums = [ArtistService._album_data(a) for a in Album.query.filter_by(artist_spotify_id=artist_id)]
+        return ArtistService._required_albums(
+            albums, CurationService.get_community_overrides([a["id"] for a in albums])
+        )
+
+    @staticmethod
+    def counts_for_platinum(album) -> bool:
+        """Se o disco conta para a platina do artista, por esta edição ou por outra."""
+        if not album.artist_spotify_id:
+            return False
+        required = ArtistService._required_from_db(album.artist_spotify_id)
+        return ArtistService._album_data(album)["clean_name"] in required
+
+    @staticmethod
+    def refresh_artist_medals(spotify_album_id: str):
+        """
+        Reavalia as medalhas de todos no artista do álbum, depois que um voto muda o que conta.
+        Em lote e só com o banco, com a mesma regra de refresh_platinum_medal. Quem continua
+        platinado não é tocado, e a data da conquista fica.
+        """
+        # A trava põe em fila os votos simultâneos no mesmo artista: o último lê os votos de todos
+        artist = Artist.query.join(Album, Album.artist_spotify_id == Artist.spotify_artist_id)\
+            .filter(Album.spotify_album_id == spotify_album_id)\
+            .with_for_update(key_share=True, of=Artist).first()
+        if not artist or not artist.discography_synced_at:
+            db.session.commit()  # solta a trava
+            return
+
+        artist_id = artist.spotify_artist_id
+        required = ArtistService._required_from_db(artist_id)
+        reviewed_per_user = {}
+        rows = db.session.query(AlbumReview.user_id, AlbumReview.spotify_album_id).filter(
+            AlbumReview.spotify_album_id.in_([vid for data in required.values() for vid in data["versions"]])
+        ).distinct()
+        for user_id, album_id in rows:
+            reviewed_per_user.setdefault(user_id, set()).add(album_id)
+
+        deserving = {
+            user_id for user_id, reviewed_ids in reviewed_per_user.items()
+            if ArtistService._progress_stats(required, reviewed_ids)["is_platinum"]
+        }
+        holders = {
+            user_id for (user_id,) in
+            db.session.query(UserPlatinum.user_id).filter(UserPlatinum.spotify_artist_id == artist_id)
+        }
+
+        if lost := holders - deserving:
+            UserPlatinum.query.filter(
+                UserPlatinum.spotify_artist_id == artist_id, UserPlatinum.user_id.in_(lost)
+            ).delete(synchronize_session=False)
+        if earned := deserving - holders:
+            # Sem erro se a pessoa ganhar a medalha neste instante, ao publicar uma review
+            db.session.execute(insert(UserPlatinum).on_conflict_do_nothing().values([
+                {
+                    "user_id": user_id, "spotify_artist_id": artist_id,
+                    "artist_name": artist.name, "artist_image_url": artist.image_url
+                } for user_id in earned
+            ]))
+        db.session.commit()
 
     @staticmethod
     def _handle_platinum_medal(user, artist_id: str, result: dict):

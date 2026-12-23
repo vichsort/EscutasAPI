@@ -1,3 +1,4 @@
+from sqlalchemy.dialects.postgresql import insert
 from app.extensions import db
 from app.models import AlbumCurationVote
 from app.constants import CURATION_THRESHOLD
@@ -9,23 +10,30 @@ class CurationService:
         """
         Registra ou atualiza o voto de um usuário.
         """
-        vote = AlbumCurationVote.query.filter_by(
-            user_id=user_id, 
-            spotify_album_id=spotify_album_id
-        ).first()
-
-        if vote:
-            vote.is_canonical = is_canonical
-        else:
-            vote = AlbumCurationVote(
-                user_id=user_id,
-                spotify_album_id=spotify_album_id,
-                is_canonical=is_canonical
-            )
-            db.session.add(vote)
-            
+        # Num comando só: dois cliques seguidos não esbarram na regra de um voto por pessoa
+        db.session.execute(
+            insert(AlbumCurationVote)
+            .values(user_id=user_id, spotify_album_id=spotify_album_id, is_canonical=is_canonical)
+            .on_conflict_do_update(constraint='uix_user_album_vote', set_={'is_canonical': is_canonical})
+        )
         db.session.commit()
-        return vote
+
+    @staticmethod
+    def remove_vote(user_id, spotify_album_id: str):
+        """Retira o voto do usuário, se houver."""
+        AlbumCurationVote.query.filter_by(user_id=user_id, spotify_album_id=spotify_album_id).delete()
+        db.session.commit()
+
+    @staticmethod
+    def get_votes(user_id, spotify_album_id: str) -> dict:
+        """Voto do usuário (None se não votou) e o total de cada lado."""
+        votes = AlbumCurationVote.query.filter_by(spotify_album_id=spotify_album_id).all()
+        votes_for = sum(vote.is_canonical for vote in votes)
+        return {
+            "my_vote": next((vote.is_canonical for vote in votes if str(vote.user_id) == str(user_id)), None),
+            "votes_for": votes_for,
+            "votes_against": len(votes) - votes_for
+        }
 
     @staticmethod
     def get_community_overrides(spotify_ids: list) -> dict:

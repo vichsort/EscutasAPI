@@ -175,7 +175,7 @@ def _album_spotify():
     }
 
 
-def test_busca_de_albuns_reusa_cache_e_aplica_voto(auth_client, user_mock, mock_spotify):
+def test_busca_de_albuns_reusa_cache_e_aplica_voto(auth_client, user_mock, discografia, mock_spotify):
     primeiro, segundo = MagicMock(), MagicMock()
     for sp in (primeiro, segundo):
         sp.search.return_value = {"albums": {"items": [_album_spotify()]}}

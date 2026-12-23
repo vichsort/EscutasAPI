@@ -29,9 +29,18 @@ class AlbumBase(BaseModel):
     release_date: Optional[str] = None
     is_canonical: bool = True 
 
+class AlbumCuration(BaseModel):
+    """Os votos sobre o álbum contar ou não para a platina do artista"""
+    is_canonical: bool  # esta edição, já com os votos
+    counts_for_platinum: bool  # o disco: basta uma das edições dele contar
+    my_vote: Optional[bool] = None
+    votes_for: int = 0
+    votes_against: int = 0
+
 class AlbumFull(AlbumBase):
     total_tracks: int
     tracks: List[TrackBase] = []
+    curation: Optional[AlbumCuration] = None  # nulo no álbum customizado, que não tem votação
 
 class AlbumSummary(BaseModel):
     """O que dá para mostrar do álbum sem falar com o Spotify"""

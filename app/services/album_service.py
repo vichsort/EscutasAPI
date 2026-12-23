@@ -1,12 +1,14 @@
 from typing import List, Optional
 from app.extensions import cache, db
-from app.schemas import AlbumBase, AlbumFull, AlbumSummary, TrackBase
+from flask import current_app
+from app.schemas import AlbumBase, AlbumCuration, AlbumFull, AlbumSummary, TrackBase
 from spotipy.exceptions import SpotifyException
+from app.services.artist_service import ArtistService
 from app.services.curation_service import CurationService
 from app.services.spotify_service import SpotifyService
 from app.services.spotify_sync_service import SpotifySyncService, artist_refs
 from app.models import Album, AlbumReview, AlbumTrack, CustomAlbum
-from app.exceptions import SpotifyAPIError, ResourceNotFoundError
+from app.exceptions import BusinessRuleError, SpotifyAPIError, ResourceNotFoundError
 from app.utils import is_canonical_album, is_track_skippable, clean_album_title
 
 class AlbumService:
@@ -71,7 +73,49 @@ class AlbumService:
             return CustomAlbumService.get_custom_album(album_id)
 
         album = AlbumService._get_album_details_cached(str(user.id), album_id)
-        return AlbumService._apply_community_verdict([album])[0]
+        curation = AlbumService.get_curation(user.id, album_id)
+        if not curation:
+            return AlbumService._apply_community_verdict([album])[0]
+        return album.model_copy(update={'is_canonical': curation.is_canonical, 'curation': curation})
+
+    @staticmethod
+    def get_curation(user_id, album_id: str) -> Optional[AlbumCuration]:
+        """Situação do álbum na platina do artista e o voto do usuário. None se o álbum não está no banco."""
+        album = Album.query.filter_by(spotify_album_id=album_id).first()
+        if not album:
+            return None
+
+        override = CurationService.get_community_overrides([album_id]).get(album_id)
+        return AlbumCuration(
+            is_canonical=bool(album.is_canonical) if override is None else override,
+            counts_for_platinum=ArtistService.counts_for_platinum(album),
+            **CurationService.get_votes(user_id, album_id)
+        )
+
+    @staticmethod
+    def curate(user, album_id: str, is_canonical: Optional[bool]) -> AlbumCuration:
+        """
+        Registra, troca ou (com None) retira o voto do usuário e reavalia as medalhas de todos
+        que o artista do álbum afeta.
+        """
+        if album_id.startswith('custom:'):
+            raise BusinessRuleError("Álbum que não está no Spotify não conta para a platina, então não tem votação.")
+        if not Album.query.filter_by(spotify_album_id=album_id).first():
+            raise ResourceNotFoundError("Álbum")
+
+        if is_canonical is None:
+            CurationService.remove_vote(user.id, album_id)
+        else:
+            CurationService.register_vote(user.id, album_id, is_canonical)
+
+        # O voto já foi salvo: uma falha daqui para a frente só vai para o log
+        try:
+            ArtistService.refresh_artist_medals(album_id)
+        except Exception as e:
+            db.session.rollback()
+            current_app.logger.warning(f"[curation_medals] falha ao reavaliar as platinas de {album_id}: {e!r}")
+
+        return AlbumService.get_curation(user.id, album_id)
 
     @staticmethod
     def get_album_summary(album_id: str) -> Optional[AlbumSummary]:
