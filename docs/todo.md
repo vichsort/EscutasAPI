@@ -28,7 +28,7 @@ O que falta fazer. O que já foi feito está no histórico do git, na branch `in
 - [x] Filtrar a biblioteca troca também as "Recentes" da barra lateral: as duas usam `currentReviews`.
 - [x] "Ouvindo agora" mantém esse título com a música pausada; a API já manda `is_playing`.
 - [x] As sugestões da home não tiram álbuns já avaliados e ficam 10 minutos em cache.
-- [ ] Álbum com mais de um disco: as faixas saem intercaladas (1, 1, 2, 2) e o wrapped pode desempatar errado. Precisa de coluna nova para o número do disco.
+- [x] Álbum com mais de um disco: as faixas saem intercaladas (1, 1, 2, 2) e o wrapped pode desempatar errado. Precisa de coluna nova para o número do disco.
 - [ ] O HTML dos posts aceita qualquer `class`, então um link pode cobrir a tela inteira (`app/utils/html_util.py`). Não executa script.
 - [ ] O voto de curadoria não recalcula as platinas na hora; resolver quando houver tela para ele.
 - [ ] `VITE_APP_NAME` está no `.env.example` do front, mas nenhum código lê.
