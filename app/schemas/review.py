@@ -119,12 +119,15 @@ class CalendarQuery(BaseModel):
     month: int = Field(..., ge=1, le=12, description="Mês de 1 a 12")
     year: int = Field(..., ge=1900, le=2100, description="Ano com 4 dígitos")
 
-class ReviewHistoryQuery(BaseModel):
-    """Valida os parâmetros da URL para o histórico de reviews"""
+class AlbumReviewsQuery(BaseModel):
+    """Valida os parâmetros da URL para as reviews de um álbum"""
     model_config = ConfigDict(extra='forbid')
 
     page: int = Field(default=1, ge=1)
     per_page: int = Field(default=20, ge=1, le=100)
+
+class ReviewHistoryQuery(AlbumReviewsQuery):
+    """Valida os parâmetros da URL para o histórico de reviews"""
     tier: Optional[str] = None
     search: Optional[str] = None
     is_private: Optional[bool] = None  # só tem efeito para o dono

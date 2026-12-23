@@ -1,12 +1,15 @@
 import uuid
 from flask import current_app
-from app.schemas import ReviewSummary
+from sqlalchemy import func, or_
+from sqlalchemy.orm import joinedload
+from app.schemas import AlbumSummary, ReviewSummary
 from app.extensions import db, cache
 from app.models import AlbumReview, AlbumTrack, Artist, TrackReview
 from app.exceptions import BusinessRuleError, ResourceNotFoundError
 from app.services.spotify_service import SpotifyService
 from app.services.spotify_sync_service import SpotifySyncService
 from app.services.stats_service import StatsService
+from app.services.album_service import AlbumService
 from app.services.artist_service import ArtistService
 from app.services.explore_service import ExploreService
 from app.utils.cache_util import get_user_cache_version, bump_user_cache_version
@@ -282,3 +285,58 @@ class ReviewService:
             "has_next": pagination.has_next,
             "has_prev": pagination.has_prev
         }
+
+    @staticmethod
+    def get_album_reviews(album_id, page=1, per_page=20, viewer_id=None):
+        """
+        Reviews de um álbum para a página dele: as públicas e, antes delas, as do próprio usuário,
+        inclusive as privadas. Devolve (paginação, meta com o resumo do álbum e a média da comunidade).
+        Sem cache: a review que vira privada some na hora.
+        """
+        is_visible = AlbumReview.is_private == False
+        order = [AlbumReview.created_at.desc(), AlbumReview.id]
+        if viewer_id:
+            is_own = AlbumReview.user_id == viewer_id
+            is_visible = or_(is_visible, is_own)
+            order.insert(0, is_own.desc())
+
+        visible = AlbumReview.query.filter(AlbumReview.spotify_album_id == album_id, is_visible)
+        album = AlbumService.get_album_summary(album_id) or ReviewService._album_from_review(visible)
+        # Do Spotify pode ser um álbum que ninguém avaliou; o customizado só existe aqui
+        if not album and album_id.startswith('custom:'):
+            raise ResourceNotFoundError("Álbum customizado")
+
+        pagination = visible.options(joinedload(AlbumReview.user)).order_by(*order)\
+            .paginate(page=page, per_page=per_page, error_out=False)
+
+        return {
+            "items": [ReviewSummary.model_validate(item).model_dump(mode='json') for item in pagination.items],
+            "page": pagination.page,
+            "per_page": pagination.per_page,
+            "total": pagination.total,
+            "pages": pagination.pages,
+            "has_next": pagination.has_next,
+            "has_prev": pagination.has_prev
+        }, {
+            "album": album.model_dump(mode='json') if album else None,
+            "community": ReviewService._community_score(album_id)
+        }
+
+    @staticmethod
+    def _album_from_review(visible_reviews):
+        """Resumo do álbum que não está no banco, pela review mais antiga que o usuário pode ver."""
+        review = visible_reviews.order_by(AlbumReview.created_at, AlbumReview.id).first()
+        return review and AlbumSummary(
+            id=review.spotify_album_id,
+            name=review.album_name,
+            artist=review.artist_name,
+            cover_url=review.cover_url,
+            spotify_artist_id=review.artist_spotify_id
+        )
+
+    @staticmethod
+    def _community_score(album_id):
+        """Só as reviews públicas, para todos verem a mesma média. Sem nenhuma, a média é None."""
+        average, count = db.session.query(func.avg(AlbumReview.average_score), func.count(AlbumReview.id))\
+            .filter(AlbumReview.spotify_album_id == album_id, AlbumReview.is_private == False).one()
+        return {"average_score": None if average is None else round(average, 1), "review_count": count}

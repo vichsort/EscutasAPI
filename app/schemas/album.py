@@ -27,6 +27,15 @@ class AlbumFull(AlbumBase):
     total_tracks: int
     tracks: List[TrackBase] = []
 
+class AlbumSummary(BaseModel):
+    """O que dá para mostrar do álbum sem falar com o Spotify"""
+    id: str
+    name: str
+    artist: str
+    cover_url: Optional[str] = None
+    spotify_artist_id: Optional[str] = None
+    release_date: Optional[str] = None
+
 class CurationVoteInput(BaseModel):
     is_canonical: bool
 

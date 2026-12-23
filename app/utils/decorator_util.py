@@ -31,12 +31,14 @@ def ensure_spotify_token(f):
     Decorator para proteger rotas.
     Garante que o token do spotify do usuário esteja 
     atualizado antes de acessar a rota, levando pra
-    um refresh forçado se avaliado.
+    um refresh forçado se avaliado. Álbum customizado
+    não existe no Spotify: a rota segue sem renovar.
     """
     @wraps(f)
     def decorated(*args, **kwargs):
         current_user = args[0] if args else kwargs.get('current_user')
-        if current_user:
+        is_custom = str(kwargs.get('spotify_id', '')).startswith('custom:')
+        if current_user and not is_custom:
             from app.services.spotify_service import SpotifyService
             SpotifyService.maybe_refresh_token(current_user)
         return f(*args, **kwargs)

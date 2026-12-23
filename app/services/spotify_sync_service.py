@@ -5,7 +5,7 @@ from app.extensions import db
 from app.services.spotify_service import SpotifyService
 from app.models import Artist, Album, AlbumTrack
 from app.utils import is_canonical_album, clean_album_title
-from app.exceptions import SpotifyAPIError, EscutasError
+from app.exceptions import SpotifyAPIError, EscutasError, ResourceNotFoundError
 
 # GET /albums?ids= aceita no máximo 20 IDs por chamada
 ALBUMS_BATCH_SIZE = 20
@@ -78,6 +78,9 @@ class SpotifySyncService:
             raise
         except Exception as e:
             db.session.rollback()
+            # 400 é id malformado: para quem abriu o link, dá no mesmo que não existir
+            if isinstance(e, SpotifyException) and e.http_status in (400, 404):
+                raise ResourceNotFoundError("Álbum") from e
             raise SpotifyAPIError(f"Erro ao sincronizar álbum {spotify_album_id}: {str(e)}")
             
     @staticmethod

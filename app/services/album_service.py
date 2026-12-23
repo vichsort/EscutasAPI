@@ -1,11 +1,11 @@
 from typing import List, Optional
 from app.extensions import cache, db
-from app.schemas import AlbumBase, AlbumFull, TrackBase
+from app.schemas import AlbumBase, AlbumFull, AlbumSummary, TrackBase
 from spotipy.exceptions import SpotifyException
 from app.services.curation_service import CurationService
 from app.services.spotify_service import SpotifyService
 from app.services.spotify_sync_service import SpotifySyncService
-from app.models.album_track import AlbumTrack
+from app.models import Album, AlbumTrack
 from app.exceptions import SpotifyAPIError, ResourceNotFoundError
 from app.utils import is_canonical_album, is_track_skippable, clean_album_title
 
@@ -71,6 +71,32 @@ class AlbumService:
 
         album = AlbumService._get_album_details_cached(str(user.id), album_id)
         return AlbumService._apply_community_verdict([album])[0]
+
+    @staticmethod
+    def get_album_summary(album_id: str) -> Optional[AlbumSummary]:
+        """
+        Resumo do álbum só com o que está no banco: serve também para quem não fez login.
+        None se o álbum não estiver nele.
+        """
+        if album_id.startswith('custom:'):
+            from app.services.custom_album_service import CustomAlbumService
+            try:
+                album = CustomAlbumService.get_custom_album(album_id)
+            except ResourceNotFoundError:
+                return None
+            return AlbumSummary(id=album.id, name=album.name, artist=album.artist, cover_url=album.cover_url)
+
+        album = Album.query.filter_by(spotify_album_id=album_id).first()
+        if not album:
+            return None
+        return AlbumSummary(
+            id=album.spotify_album_id,
+            name=album.name,
+            artist=album.artist_name,
+            cover_url=album.cover_url,
+            spotify_artist_id=album.artist_spotify_id,
+            release_date=album.release_date
+        )
 
     @staticmethod
     @cache.memoize(timeout=604800)

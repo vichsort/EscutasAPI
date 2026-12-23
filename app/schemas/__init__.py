@@ -1,8 +1,8 @@
-from .album import AlbumBase, AlbumFull, CurationVoteInput, TrackBase, CustomAlbumCreate, CustomAlbumOutput, CustomAlbumTrackCreate, CustomAlbumTrackOutput
+from .album import AlbumBase, AlbumFull, AlbumSummary, CurationVoteInput, TrackBase, CustomAlbumCreate, CustomAlbumOutput, CustomAlbumTrackCreate, CustomAlbumTrackOutput
 from .artist import ArtistSummary, PlatinumStats, DiscographyItem, PlatinumProgressOutput, PlatinumTrophyOutput
 from .blog import AuthorSummary, BlogPostDetail, BlogPostList, PostUpdate, PostCreate, MentionBase, MentionResponse, PaginatedBlogPostResponse
 from .interaction import CommentCreate, PaginatedCommentResponse, VoteCreate
-from .review import TrackInput, AlbumInput, ReviewCreate, TrackOutput, ReviewSummary, ReviewFull, ReviewUpdate, TrackUpdate, CalendarQuery, ReviewHistoryQuery
+from .review import TrackInput, AlbumInput, ReviewCreate, TrackOutput, ReviewSummary, ReviewFull, ReviewUpdate, TrackUpdate, CalendarQuery, ReviewHistoryQuery, AlbumReviewsQuery
 from .search import SearchResult
 from .spotify import CurrentPlaybackResponse, SuggestionResponse
 from .user import UserPublic, UserProfile, StatsOverview, TopArtistStat, UserStatsOutput
@@ -10,6 +10,7 @@ from .user import UserPublic, UserProfile, StatsOverview, TopArtistStat, UserSta
 __all__ = [
     'AlbumBase',
     'AlbumFull',
+    'AlbumSummary',
     'TrackBase',
     'CustomAlbumCreate',
     'CustomAlbumOutput',
@@ -49,5 +50,6 @@ __all__ = [
     'UserStatsOutput',
     'VoteCreate',
     'CalendarQuery', 
-    'ReviewHistoryQuery'
+    'ReviewHistoryQuery',
+    'AlbumReviewsQuery'
 ]

@@ -14,11 +14,6 @@ Só o que falta fazer. O que já foi feito está no histórico do git, na branch
 
 Em ordem sugerida. "Já existe" é código pronto que nenhuma tela usa: comece por ele.
 
-### 2. Página do álbum
-
-- [ ] Rota `GET /api/albums/<spotify_id>/reviews`, com as públicas, as do próprio usuário e a média da comunidade.
-- [ ] Tela do álbum. Hoje um álbum só abre em "criar review", e a barra lateral dessa tela ainda diz "virão aqui em breve".
-
 ### 3. Explorar
 
 - [ ] Tela com em alta, hall da fama, feed e top avaliadores. Já existe: `explore_store.js` e as rotas `GET /api/explore/trending`, `/hall-of-fame`, `/feed` e `/top-reviewers`.

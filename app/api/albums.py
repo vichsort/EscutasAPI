@@ -1,9 +1,10 @@
 from flask import Blueprint, request
 from app.extensions import limiter
-from app.utils import success_response, require_auth, ensure_spotify_token
-from app.services import AlbumService, CurationService,CustomAlbumService
+from app.utils import success_response, paginated_response, require_auth, ensure_spotify_token
+from app.utils.viewer_util import optional_viewer_id
+from app.services import AlbumService, CurationService, CustomAlbumService, ReviewService
 from app.exceptions import BusinessRuleError, ResourceNotFoundError
-from app.schemas import CurationVoteInput, CustomAlbumCreate
+from app.schemas import AlbumReviewsQuery, CurationVoteInput, CustomAlbumCreate
 
 albums_bp = Blueprint('albums', __name__, url_prefix='/api/albums')
 
@@ -45,6 +46,23 @@ def get_album_details(current_user, spotify_id):
         data=album.model_dump(mode='json'),
         message="Detalhes do álbum recuperados."
     )
+
+@albums_bp.route('/<spotify_id>/reviews', methods=['GET'])
+def get_album_reviews(spotify_id):
+    """
+    Reviews públicas do álbum e as do próprio usuário. O meta leva o resumo do álbum e a
+    média da comunidade. Não exige login nem fala com o Spotify.
+    """
+    query_data = AlbumReviewsQuery.model_validate(request.args.to_dict())
+
+    pagination, extra_meta = ReviewService.get_album_reviews(
+        album_id=spotify_id,
+        page=query_data.page,
+        per_page=query_data.per_page,
+        viewer_id=optional_viewer_id()
+    )
+
+    return paginated_response(pagination, message="Reviews do álbum recuperadas.", extra_meta=extra_meta)
 
 @albums_bp.route('/<spotify_id>/curate', methods=['POST'])
 @require_auth
