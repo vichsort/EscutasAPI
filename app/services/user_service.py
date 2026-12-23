@@ -2,7 +2,7 @@ from typing import List, Optional
 from app.extensions import db
 from sqlalchemy import or_
 from app.models import User, UserPlatinum
-from app.schemas import UserPublic, UserProfile,PlatinumTrophyOutput
+from app.schemas import UserPublic, UserProfile, UserSettingsOutput, UserSettingsUpdate, PlatinumTrophyOutput
 from app.services.artist_service import ArtistService
 
 class UserService:
@@ -58,6 +58,14 @@ class UserService:
             'vote_count': vote_count,
             'ranks': user.ranks_for(review_count, post_count, comment_count, vote_count),
         })
+
+    @staticmethod
+    def update_settings(user: User, data: UserSettingsUpdate) -> UserSettingsOutput:
+        """Altera só as preferências enviadas."""
+        for field, value in data.model_dump(exclude_unset=True).items():
+            setattr(user, field, value)
+        db.session.commit()
+        return UserSettingsOutput.model_validate(user)
 
     @staticmethod
     def get_user_platinums(user_id) -> list:

@@ -23,6 +23,10 @@ class User(db.Model):
     # Timestamp unix; BigInteger porque Integer (32 bits) estoura em 2038
     token_expires_at = db.Column(db.BigInteger, nullable=True)
 
+    # Preferências: como uma review nova começa no front
+    default_rating_mode = db.Column(db.String(10), nullable=False, default='numeric', server_default='numeric')
+    default_review_private = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false())
+
     # Relacionamento: Um usuário tem muitas avaliações de álbuns
     reviews = db.relationship('AlbumReview', backref='user', lazy=True)
 

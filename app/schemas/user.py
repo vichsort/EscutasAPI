@@ -1,5 +1,6 @@
 from pydantic import BaseModel, UUID4, Field, ConfigDict
 from typing import Optional, Dict, List
+from app.schemas.review import RatingMode
 from app.serialization import UtcDatetime
 
 class UserPublic(BaseModel):
@@ -18,6 +19,20 @@ class UserProfile(UserPublic):
     vote_count: int = 0
     current_streak: int = Field(0, validation_alias='live_streak')
     ranks: Dict[str, str] = {}
+
+class UserSettings(BaseModel):
+    """Preferências do próprio usuário. Fica fora do UserProfile, que outras pessoas também recebem."""
+    model_config = ConfigDict(from_attributes=True)
+    default_rating_mode: RatingMode
+    default_review_private: bool
+
+class UserSettingsOutput(UserSettings):
+    """Com o que a tela de configurações mostra junto das preferências."""
+
+class UserSettingsUpdate(BaseModel):
+    """Só muda o que vier; null não é aceito."""
+    default_rating_mode: RatingMode = None
+    default_review_private: bool = None
 
 class StatsOverview(BaseModel):
     total_reviews: int

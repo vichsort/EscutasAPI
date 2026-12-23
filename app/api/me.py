@@ -1,6 +1,7 @@
 from flask import Blueprint, request
 from app.utils import success_response, require_auth, ensure_spotify_token
-from app.services import SpotifyService, MetaService, StatsService
+from app.schemas import UserSettingsOutput, UserSettingsUpdate
+from app.services import SpotifyService, MetaService, StatsService, UserService
 from app.exceptions import BusinessRuleError
 
 me_bp = Blueprint('me', __name__, url_prefix='/api/me')
@@ -18,6 +19,26 @@ def get_my_profile(current_user):
         data=profile.model_dump(mode='json'),
         message="Perfil recuperado com sucesso."
     )
+
+@me_bp.route('/settings', methods=['GET'])
+@require_auth
+def get_settings(current_user):
+    """Preferências do próprio usuário."""
+    return success_response(
+        data=UserSettingsOutput.model_validate(current_user).model_dump(mode='json'),
+        message="Preferências recuperadas."
+    )
+
+@me_bp.route('/settings', methods=['PATCH'])
+@require_auth
+def update_settings(current_user):
+    """
+    Altera só as preferências enviadas.
+    Payload: {"default_rating_mode": "legacy", "default_review_private": true}
+    """
+    payload = UserSettingsUpdate.model_validate(request.json)
+    settings = UserService.update_settings(current_user, payload)
+    return success_response(data=settings.model_dump(mode='json'), message="Preferências salvas.")
 
 @me_bp.route('/now-playing', methods=['GET'])
 @require_auth
