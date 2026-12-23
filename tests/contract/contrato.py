@@ -28,6 +28,10 @@ def assert_numero(valor):
     assert type(valor) in (int, float), f"esperava número, veio {valor!r}"
 
 
+def assert_inteiro_ou_nulo(valor):
+    assert valor is None or type(valor) is int, f"esperava inteiro ou nulo, veio {valor!r}"
+
+
 def assert_objeto_de_textos(valor):
     assert isinstance(valor, dict) and valor, f"esperava objeto preenchido, veio {valor!r}"
     assert all(isinstance(v, str) for v in valor.values()), f"esperava só textos, veio {valor!r}"

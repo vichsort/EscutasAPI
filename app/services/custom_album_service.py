@@ -62,6 +62,7 @@ class CustomAlbumService:
                 TrackBase(
                     id=str(t.id),
                     name=t.name,
+                    disc_number=1,
                     track_number=t.track_number,
                     duration_ms=t.duration_ms or 0,
                     preview_url=None,

@@ -5,6 +5,7 @@ from app.serialization import UtcDatetime
 class TrackBase(BaseModel):
     id: str
     name: str
+    disc_number: Optional[int] = None
     track_number: int
     duration_ms: int
     preview_url: Optional[str] = None

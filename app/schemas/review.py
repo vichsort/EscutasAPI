@@ -70,6 +70,7 @@ class TrackOutput(BaseModel):
     
     id: UUID4
     track_name: str 
+    disc_number: Optional[int] = None
     track_number: int
     score: Optional[float] = None
     is_ignored: bool

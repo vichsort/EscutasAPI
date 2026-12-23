@@ -134,6 +134,7 @@ class SpotifySyncService:
                     spotify_track_id=track['id'],
                     album_spotify_id=album.spotify_album_id,
                     name=track['name'],
+                    disc_number=track.get('disc_number'),
                     track_number=track['track_number'],
                     duration_ms=track['duration_ms'],
                     preview_url=track.get('preview_url'),

@@ -30,11 +30,10 @@ class AlbumReview(db.Model):
     tier = db.Column(db.String(20), default='C') # S, A, B, C, D, E
     
     # Relacionamento com as faixas
-    # O número do disco não é gravado: em álbum com vários discos, as faixas de mesmo
-    # número ficam juntas, desempatadas pelo id do Spotify (ordem estável, não a do disco)
+    # Faixa sem disco conhecido vai para o fim: o Postgres ordena os nulos por último
     tracks = db.relationship(
         'TrackReview', backref='album_review', lazy=True, cascade="all, delete-orphan",
-        order_by='(TrackReview.track_number, TrackReview.spotify_track_id, TrackReview.id)'
+        order_by='(TrackReview.disc_number, TrackReview.track_number, TrackReview.spotify_track_id, TrackReview.id)'
     )
 
     artist_spotify_id = db.Column(db.String(100), db.ForeignKey('artists.spotify_artist_id'), nullable=True, index=True)
@@ -98,6 +97,7 @@ class TrackReview(db.Model):
     album_review_id = db.Column(UUID(as_uuid=True), db.ForeignKey('album_reviews.id'), nullable=False)
     spotify_track_id = db.Column(db.String(100), nullable=True)
     track_name = db.Column(db.String(255), nullable=False)
+    disc_number = db.Column(db.Integer, nullable=True)  # nulo: não se sabe
     track_number = db.Column(db.Integer, nullable=False)
     score = db.Column(db.Float, nullable=True) 
     is_ignored = db.Column(db.Boolean, default=False, nullable=False)
@@ -106,6 +106,7 @@ class TrackReview(db.Model):
         return {
             'id': str(self.id),
             'name': self.track_name,
+            'disc_number': self.disc_number,
             'track_number': self.track_number,
             'score': self.score,
             'is_ignored': self.is_ignored

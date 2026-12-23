@@ -2,7 +2,7 @@ import uuid
 from flask import current_app
 from app.schemas import ReviewSummary
 from app.extensions import db, cache
-from app.models import AlbumReview, Artist, TrackReview
+from app.models import AlbumReview, AlbumTrack, Artist, TrackReview
 from app.exceptions import BusinessRuleError, ResourceNotFoundError
 from app.services.spotify_service import SpotifyService
 from app.services.spotify_sync_service import SpotifySyncService
@@ -31,11 +31,12 @@ class ReviewService:
         final_cover_url = album_data.get('cover_url')
 
         final_album_id = spotify_id if spotify_id else f"custom:{uuid.uuid4()}"
+        is_custom = final_album_id.startswith('custom:')
 
         # Antes de abrir a review na sessão: o sync faz rollback quando falha
         artist_spotify_id, final_genres = None, []
         artist_id = album_data.get('artist_id')
-        if artist_id and not final_album_id.startswith('custom:'):
+        if artist_id and not is_custom:
             artist_spotify_id, final_genres = ReviewService._resolve_artist(user, artist_id)
 
         # Criando o registro pai
@@ -56,12 +57,15 @@ class ReviewService:
         db.session.add(review)
         db.session.flush()
 
+        disc_numbers = ReviewService._disc_numbers(final_album_id)
+
         # O Pydantic já validou que as notas são floats válidos e que pelo menos 1 faixa foi avaliada!
         for track in tracks_data:
             track_review = TrackReview(
                 album_review_id=review.id,
                 spotify_track_id=track.get('id'),
                 track_name=track.get('name'),
+                disc_number=1 if is_custom else disc_numbers.get(track.get('id')),
                 track_number=track.get('track_number'),
                 score=track.get('userScore'), # Se for ignorada, será None automaticamente
                 is_ignored=track.get('is_ignored', False)
@@ -76,6 +80,13 @@ class ReviewService:
         ReviewService._refresh_medal(user, final_album_id)
 
         return review
+
+    @staticmethod
+    def _disc_numbers(album_id):
+        """{id da faixa no Spotify: disco}, pelo álbum sincronizado: o front não precisa mandar o disco."""
+        rows = db.session.query(AlbumTrack.spotify_track_id, AlbumTrack.disc_number)\
+            .filter(AlbumTrack.album_spotify_id == album_id)
+        return {track_id: disc_number for track_id, disc_number in rows}
 
     @staticmethod
     def _refresh_medal(user, album_id):

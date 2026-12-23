@@ -138,7 +138,7 @@ def get_monthly_summary(user_id, month: int, year: int, db_session) -> dict:
 def _best_track_ids(reviews: list) -> list:
     """
     A faixa de maior nota de cada review, sem nota de corte e sem repetir faixa.
-    Empate: a de menor número. Ficam de fora as ignoradas e os álbuns
+    Empate: a que vem antes no álbum. Ficam de fora as ignoradas e os álbuns
     customizados, que não existem no Spotify.
     """
     track_ids = []
@@ -150,7 +150,9 @@ def _best_track_ids(reviews: list) -> list:
             if not track.is_ignored and track.score is not None and track.spotify_track_id
         ]
         if candidates:
-            best = min(candidates, key=lambda track: (-track.score, track.track_number))
+            best = min(candidates, key=lambda track: (
+                -track.score, track.disc_number is None, track.disc_number or 0, track.track_number
+            ))
             track_ids.append(best.spotify_track_id)
 
     return list(dict.fromkeys(track_ids))

@@ -32,8 +32,8 @@ def album_completo(album_id="alb1", nome="Disco"):
         "total_tracks": 2,
         "tracks": {
             "items": [
-                {"id": "t1", "name": "Faixa 1", "track_number": 1, "duration_ms": 180000},
-                {"id": "t2", "name": "Faixa 2", "track_number": 2, "duration_ms": 200000},
+                {"id": "t1", "name": "Faixa 1", "disc_number": 1, "track_number": 1, "duration_ms": 180000},
+                {"id": "t2", "name": "Faixa 2", "disc_number": 1, "track_number": 2, "duration_ms": 200000},
             ],
             "next": None,
         },

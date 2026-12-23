@@ -83,7 +83,7 @@ class AlbumService:
 
             tracks_db = AlbumTrack.query.filter_by(
                 album_spotify_id=album_id
-            ).order_by(AlbumTrack.track_number).all()
+            ).order_by(AlbumTrack.disc_number, AlbumTrack.track_number).all()
 
             return AlbumFull(
                 id=album.spotify_album_id,
@@ -99,6 +99,7 @@ class AlbumService:
                     TrackBase(
                         id=t.spotify_track_id,
                         name=t.name,
+                        disc_number=t.disc_number,
                         track_number=t.track_number,
                         duration_ms=t.duration_ms,
                         preview_url=t.preview_url,

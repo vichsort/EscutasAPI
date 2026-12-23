@@ -8,6 +8,7 @@ import pytest
 
 from tests.contract.contrato import (
     assert_contrato,
+    assert_inteiro_ou_nulo,
     assert_iso_datetime,
     assert_numero,
     assert_objeto_de_textos,
@@ -31,6 +32,7 @@ REVIEW_COMPLETA = {
     "tracks": [{
         "id": str,
         "track_name": str,
+        "disc_number": assert_inteiro_ou_nulo,
         "track_number": int,
         "score": assert_numero,
         "is_ignored": bool,
@@ -93,6 +95,7 @@ def test_detalhes_do_album(api):
         "tracks": [{
             "id": str,
             "name": str,
+            "disc_number": int,
             "track_number": int,
             "duration_ms": int,
             "suggested_ignore": bool,
