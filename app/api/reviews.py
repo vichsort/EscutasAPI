@@ -51,7 +51,7 @@ def get_review_details(review_id):
 @require_auth
 def update_review(current_user, review_id):
     """
-    Atualiza uma review existente (texto, privacidade ou notas).
+    Atualiza uma review existente (texto, privacidade, notas ou data).
     """
     payload_validado = ReviewUpdate.model_validate(request.json or {})
 

@@ -171,6 +171,18 @@ def test_editar_review(api, criar_review, alteracao):
     assert {campo: dados[campo] for campo in alteracao} == alteracao
 
 
+def test_mudar_a_data_pelo_calendario(api, criar_review):
+    # CalendarView.vue: ao soltar o álbum em outro dia, envia a data como dd/mm/aaaa
+    review_id = criar_review(listened_date="15/04/2026")["id"]
+
+    dados = dados_da(api.put(f"/api/reviews/{review_id}", json={"listened_date": "17/04/2026"}))
+
+    assert_contrato(dados, REVIEW_COMPLETA)
+    calendario = dados_da(api.get("/api/users/me/calendar", query_string={"month": 4, "year": 2026}))
+    assert [review["id"] for review in calendario["17"]] == [review_id]
+    assert list(calendario) == ["17"]
+
+
 def test_editar_nota_com_o_id_devolvido_pela_api(api, criar_review):
     review = criar_review(nota=8.0)
     faixa = review["tracks"][0]

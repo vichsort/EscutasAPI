@@ -1,4 +1,5 @@
 import uuid
+from datetime import timedelta, timezone
 from flask import current_app
 from sqlalchemy import func, or_
 from sqlalchemy.orm import joinedload
@@ -29,7 +30,7 @@ class ReviewService:
         tracks_data = payload.get('tracks', [])
         
         # Pydantic já transformou isso num objeto datetime UTC!
-        final_created_at = payload.get('listened_date') 
+        final_created_at = ReviewService._free_instant(user.id, payload.get('listened_date'))
 
         spotify_id = album_data.get('id')
         final_album_name = album_data.get('name')
@@ -90,6 +91,23 @@ class ReviewService:
         return review
 
     @staticmethod
+    def _free_instant(user_id, instant):
+        """
+        O instante em UTC, como o banco grava, ou o primeiro segundo livre depois dele. Os dias
+        escolhidos sem horário são gravados ao meio-dia: sem isto, as reviews de um mesmo dia
+        empatariam e sairiam em qualquer ordem.
+        """
+        instant = instant.astimezone(timezone.utc).replace(tzinfo=None)
+        taken = {created_at for created_at, in db.session.query(AlbumReview.created_at).filter(
+            AlbumReview.user_id == user_id,
+            AlbumReview.created_at >= instant,
+            AlbumReview.created_at < instant + timedelta(hours=1)
+        )}
+        while instant in taken:
+            instant += timedelta(seconds=1)
+        return instant
+
+    @staticmethod
     def _disc_numbers(album_id):
         """{id da faixa no Spotify: disco}, pelo álbum sincronizado: o front não precisa mandar o disco."""
         rows = db.session.query(AlbumTrack.spotify_track_id, AlbumTrack.disc_number)\
@@ -146,6 +164,12 @@ class ReviewService:
 
         was_public = not review.is_private
 
+        # No mesmo dia nada muda, e o horário original continua
+        new_date = payload.get('listened_date')
+        is_new_day = bool(new_date) and to_brasilia(new_date).date() != to_brasilia(review.created_at).date()
+        if is_new_day:
+            review.created_at = ReviewService._free_instant(user.id, new_date)
+
         # Atualiza campos básicos
         if 'review_text' in payload:
             review.review_text = payload['review_text']
@@ -185,6 +209,8 @@ class ReviewService:
         bump_user_cache_version(user.id, REVIEWS_CACHE)
         if was_public or not review.is_private:
             ExploreService.invalidate_public_reviews()
+        if is_new_day:
+            StatsService.calculate_and_update_streak(user.id)
 
         return review
 
@@ -232,7 +258,7 @@ class ReviewService:
             query = query.filter(AlbumReview.is_private == False)
         
         # Executa a busca
-        reviews = query.order_by(AlbumReview.created_at).all()
+        reviews = query.order_by(AlbumReview.created_at, AlbumReview.id).all()
         
         calendar = {}
         for review in reviews:
