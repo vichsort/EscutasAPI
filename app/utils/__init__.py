@@ -1,7 +1,7 @@
 from .decorator_util import require_auth, ensure_spotify_token, try_refresh_spotify_token
 from .response_util import success_response, paginated_response, error_response, handle_exception
 from .text_util import clean_album_title, is_canonical_album, is_track_skippable, generate_unique_slug
-from .html_util import sanitize_post_html
+from .html_util import html_to_excerpt, sanitize_post_html
 from .viewer_util import optional_viewer_id
 from .user_util import resolve_target_user
 from .stats_util import count_user_reviews, count_user_platinums, calculate_average_score, get_tier_distribution, get_top_artists, community_average, get_community_bubble, get_user_review_dates, get_monthly_summary
@@ -21,6 +21,7 @@ __all__ = [
     'is_canonical_album', 
     'is_track_skippable',
     'generate_unique_slug',
+    'html_to_excerpt',
     'sanitize_post_html',
     'optional_viewer_id',
     'resolve_target_user',

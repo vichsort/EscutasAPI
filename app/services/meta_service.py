@@ -3,7 +3,7 @@ from app.models import MonthlyMeta, AlbumReview
 from app.exceptions import BusinessRuleError
 from app.utils import generate_monthly_title
 from app.utils.date_util import in_brasilia_month
-from app.constants import MONTH_TITLE_DEFAULTS, MONTH_TITLE_MAX_LENGTH
+from app.constants import MONTH_TITLE_MAX_LENGTH
 
 class MetaService:
     @staticmethod
@@ -54,8 +54,8 @@ class MetaService:
             raise BusinessRuleError("Você ainda não tem reviews neste mês para gerar um título.")
 
         return generate_monthly_title(
-            [genre for review in reviews for genre in review.artist_genres or []],
+            month,
             artists=[review.artist_name for review in reviews],
-            previous=previous,
-            defaults=MONTH_TITLE_DEFAULTS
+            scores=[review.average_score for review in reviews],
+            previous=previous
         )

@@ -10,8 +10,3 @@ Só o que falta fazer. O que já foi feito está no histórico do git, na branch
 - [ ] Se a API ficar atrás de proxy, definir `TRUSTED_PROXY_COUNT` com a quantidade exata de proxies; com 0 (padrão), todos dividem a mesma cota de login.
 - [ ] Se o PgBouncer não aceitar o parâmetro `options` da conexão, definir `DATABASE_DISABLE_OPTIONS=true`.
 - [ ] Rodar `flask db upgrade`: há migrações novas.
-
-## Blog: próximas etapas
-
-- [ ] **Fluxo:** rascunho abre direto no editor; post publicado ganha "Atualizar" e "Voltar para rascunho" (`handleTogglePublish`, em `useBlogPost.js`, não tem botão); cards com título em duas linhas e um trecho do texto.
-- [ ] **Ligar aos discos:** "Escrever sobre este disco" no álbum e na review, com capa e menção preenchidas, e "Posts sobre este disco" na página do álbum (`GET /api/blog?album_id=` já existe).

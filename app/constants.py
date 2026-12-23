@@ -1,3 +1,7 @@
+# Nome do app, que aparece na playlist do Wrapped no Spotify. No front, a marca fica em
+# src/constants/brand_constants.js: mude os dois juntos
+APP_NAME = "Escutas"
+
 # Regras de Curadoria da Comunidade para classificar ou desclassificar um album.
 # Quantos votos líquidos (votos positivos - votos negativos) são necessários 
 # para a comunidade alterar o status de um álbum na Platina.
@@ -80,54 +84,60 @@ DISPLAY_NAME_MAX_LENGTH = 50
 # Tamanho da coluna monthly_meta.title
 MONTH_TITLE_MAX_LENGTH = 30
 
-# Modelos de título para os meses temáticos. O {genre} é um placeholder que é substituído
-# pelo gênero musical do mês, criando títulos envolventes e personalizados para cada edição 
-# temática. Esses modelos ajudam a criar uma identidade única para cada mês, incentivando a 
-# participação da comunidade e destacando o foco musical de forma criativa.
-MONTH_TITLE_PRESETS = [
-    "A Fase do {genre}",
-    "Mês do {genre}",
-    "Imersão {genre}",
-    "Imersão no {genre}",
-    "Imersão em {genre}",
-    "Vibe {genre}",
-    "A Era {genre}",
-    "A Era do {genre}",
-    "Onda {genre}",
-    "Explorando o {genre}",
-    "Dias de {genre}",
-    "Só {genre}",
-    "Intensivo de {genre}",
-    "{genre} on fire"
-]
+# Títulos sorteados para o mês. Os dados do mês só decidem quais grupos podem sair (ver
+# utils/title_builder.py). Ao escrever uma frase: até 4 palavras fora o artista, em minúsculas,
+# sincera e sem deboche. {artist} não pode pedir "o" ou "a" antes: não sabemos qual seria.
+MONTH_TITLES = {
+    # Um artista se repetiu no mês
+    "artist": [
+        "eu e {artist}", "de volta a {artist}", "horas de {artist}",
+        "{artist} de novo", "sempre {artist}", "mais {artist}, por favor"
+    ],
+    # O mês inteiro foi de um artista
+    "only_artist": ["{artist} e mais nada", "só deu {artist}", "um mês com {artist}"],
+    # Notas altas
+    "loved": ["que mês bonito", "ouvi e fiquei", "guardar pra sempre", "mês pra lembrar", "ficou comigo"],
+    # Notas baixas
+    "let_down": ["não foi dessa vez", "esperava mais", "faltou alguma coisa", "quem sabe depois", "não bateu"],
+    "many": ["sem tirar o fone", "um atrás do outro", "mal deu tempo", "só mais um disco", "perdi a conta"],
+    "few": ["devagar", "no meu tempo", "um pouco por vez", "sem pressa"],
+    "few_and_loved": ["poucos e bons"],
+    # Quase nenhum artista repetido
+    "varied": ["de tudo um pouco", "sem rumo certo", "por aí", "um de cada", "cada dia uma coisa"],
+    # Servem para qualquer mês
+    "anytime": [
+        "lado b", "volume alto", "fone e café", "ouvindo com calma", "caminho de casa", "tarde de domingo",
+        "luz apagada", "janela aberta", "antes de dormir", "de olhos fechados"
+    ]
+}
 
-# Usados quando as reviews do mês não têm gênero: o {artist} é o artista com mais reviews no mês
-MONTH_TITLE_ARTIST_PRESETS = [
-    "Mês de {artist}",
-    "Só {artist}",
-    "Vibe {artist}",
-    "Era {artist}",
-    "Modo {artist}",
-    "Imersão em {artist}",
-    "Overdose de {artist}",
-    "{artist} sem parar",
-    "{artist} no repeat",
-    "{artist} on fire"
-]
+# Frases da época do ano, por mês
+MONTH_TITLES_BY_MONTH = {
+    1: ["começando de novo", "primeiros do ano"],
+    2: ["dias de calor", "fim de verão"],
+    3: ["águas de março", "fim de verão"],
+    4: ["tarde de outono", "folhas no chão"],
+    5: ["tarde de outono", "folhas no chão"],
+    6: ["disco e cobertor", "dias frios"],
+    7: ["disco e cobertor", "dias frios"],
+    8: ["agosto sem fim", "fim de inverno"],
+    9: ["quase primavera", "fim de inverno"],
+    10: ["já é outubro", "tarde de primavera"],
+    11: ["o ano voou", "tarde de primavera"],
+    12: ["antes do ano acabar", "últimos do ano"]
+}
 
-# Para quando nem gênero nem artista cabem no título
-MONTH_TITLE_DEFAULTS = [
-    "Mês de Descobertas",
-    "Fones no Talo",
-    "Trilha do Mês",
-    "Um Mês em Alto Volume",
-    "Só Mais um Disco",
-    "Do Lado A ao Lado B",
-    "Play Sem Pausa",
-    "Agulha no Disco",
-    "Ouvidos Bem Abertos",
-    "Sem Pular Faixa"
-]
+# Limites de cada grupo de MONTH_TITLES
+MONTH_TITLE_RULES = {
+    "artist_min_reviews": 2,
+    "artist_min_share": 0.25,  # parte das reviews do mês que são do artista
+    "loved_min_average": 8.5,
+    "let_down_max_average": 5.5,
+    "many_min_reviews": 15,
+    "few_max_reviews": 3,
+    "varied_min_reviews": 5,
+    "varied_min_share": 0.9  # artistas diferentes / reviews do mês
+}
 
 # Palavras chave que são consumidas em utils/text_util.py para classificar ou 
 # limpar os títulos dos álbuns e faixas, e que são armazenadas aqui para facilitar a manutenção.

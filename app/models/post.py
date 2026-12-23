@@ -40,6 +40,12 @@ class BlogPost(db.Model):
     author = db.relationship('User', backref='posts', lazy=True)
     mentions = db.relationship('BlogPostMention', backref='post', cascade="all, delete-orphan", lazy=True)
 
+    @property
+    def excerpt(self):
+        """Texto do card: o resumo ou, sem ele, o começo do post."""
+        from app.utils.html_util import html_to_excerpt
+        return self.summary or html_to_excerpt(self.content)
+
     def to_dict(self):
         return {
             'id': str(self.id),

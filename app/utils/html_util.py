@@ -1,4 +1,5 @@
 import re
+from html.parser import HTMLParser
 
 import bleach
 from bleach.html5lib_shim import Filter
@@ -52,3 +53,35 @@ def sanitize_post_html(html: str) -> str:
         strip_comments=True,
         filters=[ClassFilter],
     ).clean(html)
+
+# Tags que separam palavras: sem um espaço no lugar, "<p>a</p><p>b</p>" viraria "ab"
+BLOCK_TAGS = {'p', 'br', 'pre', 'blockquote', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'ul', 'ol', 'li', 'hr'}
+
+class _TextExtractor(HTMLParser):
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.parts = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag in BLOCK_TAGS:
+            self.parts.append(' ')
+
+    def handle_endtag(self, tag):
+        self.handle_starttag(tag, None)
+
+    def handle_data(self, data):
+        self.parts.append(data)
+
+def html_to_excerpt(html: str, max_length: int = 200) -> str:
+    """Começo do texto do post, sem HTML, para os cards. Corta entre palavras e termina com reticências."""
+    extractor = _TextExtractor()
+    extractor.feed(html)
+    extractor.close()
+    text = ' '.join(''.join(extractor.parts).split())
+    if len(text) <= max_length:
+        return text
+
+    cut = text[:max_length - 1]
+    if text[max_length - 1] != ' ':
+        cut = cut.rsplit(' ', 1)[0]
+    return cut.rstrip() + '…'

@@ -1,52 +1,73 @@
 import random
 from collections import Counter
-from typing import List, Optional, Sequence, Union
+from typing import Optional, Sequence
 from app.constants import (
-    MONTH_TITLE_ARTIST_PRESETS, MONTH_TITLE_DEFAULTS, MONTH_TITLE_MAX_LENGTH, MONTH_TITLE_PRESETS
+    MONTH_TITLE_MAX_LENGTH, MONTH_TITLE_RULES as RULES, MONTH_TITLES, MONTH_TITLES_BY_MONTH
 )
 
 
 def generate_monthly_title(
-    genres: List[Union[str, List[str]]],
-    artists: Sequence[str] = (),
+    month: int,
+    artists: Sequence[Optional[str]] = (),
+    scores: Sequence[Optional[float]] = (),
     previous: Optional[str] = None,
-    defaults: Sequence[str] = MONTH_TITLE_DEFAULTS[:1],
 ) -> str:
     """
-    Sorteia um título para o mês. Usa o gênero mais ouvido; sem gênero que caiba, o artista mais
-    ouvido (um item em `artists` por review); sem nenhum dos dois, um dos títulos de `defaults`.
-    Só repete `previous` se não houver nenhuma outra opção.
+    Sorteia um título que combine com o mês. `artists` e `scores` (a média do disco) têm um item
+    por review. Não repete `previous`.
+
+    Sorteia primeiro o grupo e depois a frase, para uma lista grande não sair mais que as outras.
     """
-    for titles in _title_options(genres, artists, defaults):
-        others = [title for title in titles if title != previous]
-        if others:
-            return random.choice(others)
+    groups = []
+    for titles in _matching_groups(month, artists, scores):
+        # O título nunca é cortado: o que não cabe na coluna fica de fora
+        options = [t for t in titles if len(t) <= MONTH_TITLE_MAX_LENGTH and t != previous]
+        if options:
+            groups.append(options)
 
-    return previous
+    return random.choice(random.choice(groups))
 
 
-def _title_options(genres, artists, defaults):
-    """Listas de títulos possíveis, da preferida à última."""
-    # Do gênero mais ouvido ao menos ouvido
-    for genre, _ in Counter(_clean_genres(genres)).most_common():
-        yield _that_fit(preset.format(genre=genre) for preset in MONTH_TITLE_PRESETS)
+def _matching_groups(month, artists, scores):
+    """As listas de frases que fazem sentido para o mês."""
+    yield MONTH_TITLES["anytime"]
+    yield MONTH_TITLES_BY_MONTH[month]
 
-    # Só os mais ouvidos: com empate, todos eles entram no sorteio
+    total = len(artists)
+    if not total:
+        return
+
     counts = Counter(name.strip() for name in artists if name and name.strip())
-    top = [name for name, count in counts.items() if count == max(counts.values())]
-    yield _that_fit(preset.format(artist=name) for name in top for preset in MONTH_TITLE_ARTIST_PRESETS)
+    yield _artist_titles(counts, total)
 
-    yield list(defaults)
+    if total >= RULES["varied_min_reviews"] and len(counts) / total >= RULES["varied_min_share"]:
+        yield MONTH_TITLES["varied"]
+
+    is_few = total <= RULES["few_max_reviews"]
+    if is_few:
+        yield MONTH_TITLES["few"]
+    elif total >= RULES["many_min_reviews"]:
+        yield MONTH_TITLES["many"]
+
+    valid_scores = [score for score in scores if score is not None]
+    if not valid_scores:
+        return
+
+    average = sum(valid_scores) / len(valid_scores)
+    if average >= RULES["loved_min_average"]:
+        yield MONTH_TITLES["loved"]
+        if is_few and total > 1:
+            yield MONTH_TITLES["few_and_loved"]
+    elif average <= RULES["let_down_max_average"]:
+        yield MONTH_TITLES["let_down"]
 
 
-def _that_fit(titles) -> list:
-    """Os que cabem inteiros na coluna do título (nunca cortamos palavra no meio)."""
-    return [title for title in titles if len(title) <= MONTH_TITLE_MAX_LENGTH]
+def _artist_titles(counts, total) -> list:
+    """Frases com o artista que marcou o mês; com empate, todos os empatados entram."""
+    most = max(counts.values(), default=0)
+    if most < RULES["artist_min_reviews"] or most / total < RULES["artist_min_share"]:
+        return []
 
-
-def _clean_genres(genres) -> list:
-    # O banco pode guardar cada item como texto ou como lista de textos
-    flat = []
-    for item in genres or []:
-        flat.extend(item if isinstance(item, list) else [item])
-    return [genre.strip().title() for genre in flat if genre and genre.strip()]
+    templates = MONTH_TITLES["artist"] + (MONTH_TITLES["only_artist"] if most == total else [])
+    top = [name for name, count in counts.items() if count == most]
+    return [template.format(artist=name) for name in top for template in templates]

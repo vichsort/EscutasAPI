@@ -53,6 +53,7 @@ class BlogPostList(BaseModel):
     title: str
     slug: str
     summary: Optional[str] = None
+    excerpt: str
     cover_image_url: Optional[str] = None
     status: str
     created_at: UtcDatetime

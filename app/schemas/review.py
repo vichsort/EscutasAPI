@@ -1,13 +1,35 @@
 from pydantic import BaseModel, AliasChoices, Field, ConfigDict, UUID4, field_validator, model_validator
 from typing import List, Literal, Optional
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from app.serialization import UtcDatetime
 from app.schemas.album import ArtistRef
 from app.schemas.blog import AuthorSummary
-from app.utils.date_util import brasilia_day_to_utc
+from app.utils.date_util import brasilia_day_to_utc, now_brasilia, to_brasilia
 
 # Como as notas foram dadas; o valor gravado é numérico nos dois modos
 RatingMode = Literal['numeric', 'legacy']
+
+def parse_listened_date(v):
+    """
+    Aceita 'dd/mm/yyyy' (um dia em Brasília) ou ISO com fuso (o instante exato).
+    ISO sem fuso é recusado: não dá para saber de que dia se trata. Dia futuro também.
+    """
+    parsed = v
+    if isinstance(v, str):
+        try:
+            parsed = brasilia_day_to_utc(datetime.strptime(v, "%d/%m/%Y").date())
+        except ValueError:
+            try:
+                parsed = datetime.fromisoformat(v)
+            except ValueError:
+                parsed = None
+    if not isinstance(parsed, date) or getattr(parsed, 'tzinfo', None) is None:
+        raise ValueError("Formato de data inválido. Use dd/mm/yyyy ou ISO 8601 com fuso.")
+
+    if to_brasilia(parsed).date() > now_brasilia().date():
+        raise ValueError("A data da review não pode ser no futuro.")
+    # O dia de hoje é gravado ao meio-dia, que pode ainda não ter chegado
+    return min(parsed, datetime.now(timezone.utc))
 
 class TrackInput(BaseModel):
     id: Optional[str] = None
@@ -40,25 +62,8 @@ class ReviewCreate(BaseModel):
 
     @field_validator('listened_date', mode='before')
     @classmethod
-    def parse_brazilian_date(cls, v):
-        """
-        Aceita 'dd/mm/yyyy' (um dia em Brasília) ou ISO com fuso (o instante exato).
-        ISO sem fuso é recusado: não dá para saber de que dia se trata.
-        """
-        if not v:
-            return datetime.now(timezone.utc)
-        if isinstance(v, str):
-            try:
-                return brasilia_day_to_utc(datetime.strptime(v, "%d/%m/%Y").date())
-            except ValueError:
-                pass
-            try:
-                parsed = datetime.fromisoformat(v)
-            except ValueError:
-                parsed = None
-            if parsed is None or parsed.tzinfo is None:
-                raise ValueError("Formato de data inválido. Use dd/mm/yyyy ou ISO 8601 com fuso.")
-        return v
+    def parse_listened_date(cls, v):
+        return parse_listened_date(v) if v else datetime.now(timezone.utc)
 
     @model_validator(mode='after')
     def check_at_least_one_track_rated(self) -> 'ReviewCreate':
@@ -113,6 +118,12 @@ class ReviewUpdate(BaseModel):
     is_private: Optional[bool] = None
     tracks: Optional[List[TrackUpdate]] = None
     rating_mode: RatingMode = None  # pode ser omitido, mas não aceita null
+    listened_date: datetime = None  # pode ser omitido, mas não aceita null
+
+    @field_validator('listened_date', mode='before')
+    @classmethod
+    def parse_listened_date(cls, v):
+        return parse_listened_date(v)
 
 class CalendarQuery(BaseModel):
     """Valida os parâmetros da URL para a rota do Calendário"""

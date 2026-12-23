@@ -10,7 +10,7 @@ from tests.contract.contrato import dados_da as _dados_da
 PADRAO = {
     "default_rating_mode": "numeric",
     "default_review_private": False,
-    "auto_ignore_tracks": True,
+    "canonical_tracks_mode": "smart",
     "default_numeric_score": 5.0,
     "default_legacy_score": 6.5,
 }
@@ -40,7 +40,9 @@ def test_salvar_uma_preferencia_nao_mexe_na_outra(api):
     {"default_rating_mode": "estrelas"},
     {"default_rating_mode": None},
     {"default_review_private": None},
-    {"auto_ignore_tracks": None},
+    {"canonical_tracks_mode": "talvez"},
+    {"canonical_tracks_mode": True},
+    {"canonical_tracks_mode": None},
     {"default_numeric_score": 10.5},
     {"default_numeric_score": -1},
     {"default_numeric_score": None},
@@ -66,7 +68,8 @@ def test_exige_login(client, test_db):
 
 
 @pytest.mark.parametrize("mudanca", [
-    {"auto_ignore_tracks": False},
+    {"canonical_tracks_mode": "off"},
+    {"canonical_tracks_mode": "on"},
     {"default_numeric_score": 0},
     {"default_numeric_score": 7.5},
     {"default_legacy_score": 9.9},

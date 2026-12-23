@@ -1,10 +1,14 @@
 import unicodedata
 from pydantic import BaseModel, UUID4, Field, ConfigDict, field_validator
-from typing import Optional, Dict, List
+from typing import Optional, Dict, List, Literal
 from app.constants import DISPLAY_NAME_MAX_LENGTH, LEGACY_SCORES, SKIPPABLE_TRACK_TERMS
 from app.exceptions import BusinessRuleError
 from app.schemas.review import RatingMode
 from app.serialization import UtcDatetime
+
+# Faixas ao vivo, demos, remixes etc. numa review nova:
+# off: começam ligadas; on: começam desligadas; smart: como o on, menos quando desligaria o disco inteiro
+CanonicalTracksMode = Literal['off', 'smart', 'on']
 
 class UserPublic(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -28,7 +32,7 @@ class UserSettings(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     default_rating_mode: RatingMode
     default_review_private: bool
-    auto_ignore_tracks: bool
+    canonical_tracks_mode: CanonicalTracksMode
     default_numeric_score: float
     default_legacy_score: float
 
@@ -40,7 +44,7 @@ class UserSettingsUpdate(BaseModel):
     """Só muda o que vier; null não é aceito."""
     default_rating_mode: RatingMode = None
     default_review_private: bool = None
-    auto_ignore_tracks: bool = None
+    canonical_tracks_mode: CanonicalTracksMode = None
     default_numeric_score: float = Field(None, ge=0, le=10)
     default_legacy_score: float = None
 

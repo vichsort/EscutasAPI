@@ -126,9 +126,13 @@ class StatsService:
                     break
             user.current_streak = current_count
 
-        # Atualiza a Maior Streak do user (Longest Streak)
-        if user.current_streak > user.longest_streak:
-            user.longest_streak = user.current_streak
+        # A maior sequência olha todos os dias: uma review pode entrar numa data antiga.
+        # O recorde nunca diminui, nem quando uma review é apagada ou muda de dia
+        longest = run = 1
+        for newer, older in zip(review_dates, review_dates[1:]):
+            run = run + 1 if newer - older == timedelta(days=1) else 1
+            longest = max(longest, run)
+        user.longest_streak = max(user.longest_streak or 0, longest)
 
         db.session.commit()
         return user.current_streak
