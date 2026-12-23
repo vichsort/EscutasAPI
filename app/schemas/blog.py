@@ -54,6 +54,7 @@ class BlogPostList(BaseModel):
     slug: str
     summary: Optional[str] = None
     cover_image_url: Optional[str] = None
+    status: str
     created_at: UtcDatetime
     published_at: Optional[UtcDatetime] = None
     author: AuthorSummary

@@ -14,12 +14,6 @@ Só o que falta fazer. O que já foi feito está no histórico do git, na branch
 
 Em ordem sugerida. "Já existe" é código pronto que nenhuma tela usa: comece por ele.
 
-### 4. Posts públicos
-
-- [ ] Lista de posts da comunidade; `/blog` só mostra os do próprio usuário. Já existe: `GET /api/blog` e `fetchPosts` em `blog_store.js`.
-- [ ] Ordenar a lista pela data de publicação; hoje é pela de criação.
-- [ ] Abrir `/blog` sem login: a tela busca os posts do usuário, recebe 401 e volta para a home.
-
 ### 5. Comentários e votos
 
 - [ ] Bloco dentro de review e de post. Já existe: `interaction_store.js` e as rotas `/api/interactions`.

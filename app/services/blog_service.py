@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+from sqlalchemy.orm import joinedload
 from app.extensions import db
 from app.models import BlogPost, BlogPostMention
 from app.exceptions import ResourceNotFoundError, AuthorizationError
@@ -6,7 +7,7 @@ from app.schemas import PostCreate, PostUpdate, BlogPostDetail, PaginatedBlogPos
 from app.utils import generate_unique_slug, sanitize_post_html, sync_post_mentions
 
 # Rotas fixas que impediriam de abrir um post com o mesmo slug:
-# /api/blog/my-posts (API) e /blog/write (editor do front)
+# my-posts (na API e no front) e /blog/write (editor do front)
 RESERVED_SLUGS = ('my-posts', 'write')
 
 class BlogService:
@@ -94,14 +95,17 @@ class BlogService:
         return BlogPostDetail.model_validate(post)
 
     @staticmethod
-    def list_posts(page=1, per_page=10, public_only=True) -> PaginatedBlogPostResponse:
-        """Listagem paginada e blindada pelo Pydantic"""
-        query = BlogPost.query.order_by(BlogPost.created_at.desc())
-        
-        if public_only:
-            query = query.filter_by(status='PUBLISHED')
-            
-        paginacao = query.paginate(page=page, per_page=per_page, error_out=False)
+    def _published_posts():
+        """Publicados, do mais recente ao mais antigo. O id desempata: sem ele, a paginação repete ou pula post."""
+        return BlogPost.query.filter_by(status='PUBLISHED')\
+            .order_by(BlogPost.published_at.desc().nulls_last(), BlogPost.id)
+
+    @staticmethod
+    def list_posts(page=1, per_page=10) -> PaginatedBlogPostResponse:
+        """Posts publicados de todos. Rascunho fica de fora até para o dono."""
+        paginacao = BlogService._published_posts()\
+            .options(joinedload(BlogPost.author))\
+            .paginate(page=page, per_page=per_page, error_out=False)
 
         return PaginatedBlogPostResponse(
             items=[BlogPostList.model_validate(p) for p in paginacao.items],
@@ -130,8 +134,7 @@ class BlogService:
     @staticmethod
     def list_published_by_user(user_id, page=1, per_page=10) -> PaginatedBlogPostResponse:
         """Posts publicados de um usuário, para o perfil. Rascunho fica de fora até para o dono."""
-        paginacao = BlogPost.query.filter_by(user_id=user_id, status='PUBLISHED')\
-            .order_by(BlogPost.published_at.desc().nulls_last(), BlogPost.id)\
+        paginacao = BlogService._published_posts().filter_by(user_id=user_id)\
             .paginate(page=page, per_page=per_page, error_out=False)
 
         return PaginatedBlogPostResponse(

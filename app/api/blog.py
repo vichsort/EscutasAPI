@@ -15,7 +15,7 @@ def list_posts():
     per_page = request.args.get('per_page', 10, type=int)
     
     # O Service já devolve o PaginatedBlogPostResponse (Pydantic)
-    paginated_data = BlogService.list_posts(page, per_page, public_only=True)
+    paginated_data = BlogService.list_posts(page, per_page)
     
     return success_response(
         data=paginated_data.model_dump(mode='json'),

@@ -4,6 +4,7 @@ import re
 import pytest
 from spotipy.exceptions import SpotifyException
 
+from app.services.blog_service import RESERVED_SLUGS
 from tests.contract.conftest import ALBUM_COMPLETO
 from tests.contract.contrato import (
     assert_contrato,
@@ -19,9 +20,13 @@ POST_NA_LISTA = {
     "slug": str,
     "summary": lambda valor: None,  # opcional, mas o campo precisa existir
     "cover_image_url": str,
+    "status": str,  # decide se é rascunho: published_at continua preenchido em post que saiu do ar
     "published_at": assert_iso_datetime_ou_nulo,
     "created_at": assert_iso_datetime,
 }
+
+# Na comunidade, o card mostra o autor (AuthorLink.vue)
+POST_DA_COMUNIDADE = {**POST_NA_LISTA, "author": {"id": str, "display_name": str}}
 
 # PostView.vue, useBlogPost.js e useBlogEditor.js
 POST_COMPLETO = {
@@ -83,7 +88,27 @@ def test_posts_publicos(api, criar_post):
 
     dados = dados_da(api.get("/api/blog", query_string={"page": 1, "per_page": 10}))
 
-    assert_contrato(dados, {"items": [POST_NA_LISTA], "total": int, "pages": int})
+    assert_contrato(dados, {"items": [POST_DA_COMUNIDADE], "total": int, "pages": int})
+
+
+def test_visitante_lista_os_posts_e_abre_um(api, criar_post):
+    # blog/Index.vue e PostView.vue não exigem login
+    criar_post(publicar=True)
+    sem_login = {"Authorization": ""}
+
+    dados = dados_da(api.get("/api/blog", headers=sem_login))
+    assert_contrato(dados, {"items": [POST_DA_COMUNIDADE], "total": int, "pages": int})
+
+    assert_contrato(dados_da(api.get(f"/api/blog/{dados['items'][0]['slug']}", headers=sem_login)), POST_COMPLETO)
+
+
+def test_rotas_fixas_do_blog_sao_slugs_reservados(front_src):
+    # /blog/<algo> do router ganha de /blog/:slug: um post com esse slug nunca abriria
+    router = (front_src / "router" / "index.js").read_text(encoding="utf-8")
+    fixas = set(re.findall(r"path: '/blog/([\w-]+)", router))
+
+    assert {"write", "my-posts"} <= fixas
+    assert fixas <= set(RESERVED_SLUGS)
 
 
 def test_posts_de_um_usuario(api, criar_post, user_mock, como_outro):
