@@ -16,7 +16,7 @@ POST_NA_LISTA = {
     "id": str,
     "title": str,
     "slug": str,
-    "summary": lambda valor: None,  # opcional, mas o campo precisa existir
+    "excerpt": str,  # o resumo ou o começo do texto, já sem HTML
     "cover_image_url": str,
     "status": str,  # decide se é rascunho: published_at continua preenchido em post que saiu do ar
     "published_at": assert_iso_datetime_ou_nulo,
@@ -204,6 +204,17 @@ def test_posts_que_mencionam_o_que_esta_tocando(api, criar_post):
 
     assert_contrato(dados, {"items": [POST_DA_COMUNIDADE], "total": int, "pages": int})
     assert dados["total"] == 1
+
+
+def test_posts_sobre_o_disco(api, criar_post):
+    # AlbumPosts.vue: na página do álbum, só o album_id, e o visitante também vê
+    criar_post(publicar=True, mentions=[{"target_type": "ALBUM", "target_id": "alb1", "target_name": "Disco"}])
+    criar_post(publicar=True, title="Sobre outra coisa")
+
+    dados = dados_da(api.get("/api/blog?page=1&per_page=5&album_id=alb1", headers={"Authorization": ""}))
+
+    assert_contrato(dados, {"items": [POST_DA_COMUNIDADE], "total": int, "page": int, "pages": int})
+    assert [post["title"] for post in dados["items"]] == ["Meu primeiro post"]
 
 
 def test_capa_longa_demais_e_recusada(api, criar_post):
