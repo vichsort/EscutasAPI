@@ -35,13 +35,6 @@ class BlogService:
         Cria um novo post. 
         As menções polimórficas devem vir no array 'mentions'.
         """
-        post = BlogService.add_draft(user.id, data)
-        db.session.commit()
-        return BlogPostDetail.model_validate(post)
-
-    @staticmethod
-    def add_draft(user_id, data: PostCreate) -> BlogPost:
-        """Monta o rascunho sem commit, para quem grava mais coisas na mesma transação."""
         base_slug_text = data.slug if data.slug else data.title
         content = sanitize_post_html(data.content)
 
@@ -51,7 +44,7 @@ class BlogService:
                 slug = f"{slug}-{uuid4().hex[:8]}"
 
             post = BlogPost(
-                user_id=user_id,
+                user_id=user.id,
                 title=data.title,
                 slug=slug,
                 summary=data.summary,
@@ -64,15 +57,15 @@ class BlogService:
                     db.session.add(post)
                 break
             except IntegrityError:
-                # Outra requisição gravou o mesmo slug depois da consulta: comum no wrapped,
-                # em que o título do mês é o mesmo para todos
+                # Outra requisição gravou o mesmo slug depois da consulta
                 if attempt == SLUG_ATTEMPTS:
                     raise
 
         if data.mentions:
             sync_post_mentions(post.id, data.mentions, db.session, BlogPostMention)
 
-        return post
+        db.session.commit()
+        return BlogPostDetail.model_validate(post)
 
     @staticmethod
     def update_post(post_id, user_id, data: PostUpdate) -> BlogPostDetail:

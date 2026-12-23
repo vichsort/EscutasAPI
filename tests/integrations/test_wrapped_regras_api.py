@@ -1,10 +1,9 @@
-"""Playlist, texto e álbum customizado do wrapped."""
+"""Playlist e álbum customizado do wrapped."""
 from datetime import datetime
 
 import pytest
 
-from app.models import AlbumReview, BlogPost, TrackReview
-from app.utils import sanitize_post_html
+from app.models import AlbumReview, TrackReview
 
 CUSTOM = "custom:123e4567-e89b-12d3-a456-426614174000"
 
@@ -15,7 +14,6 @@ def spotify(user_mock, test_db, mock_spotify):
     test_db.session.commit()
 
     sp = mock_spotify.return_value
-    sp.album.return_value = {"name": "Disco", "artists": [{"name": "Banda"}], "images": []}
     sp.current_user_playlist_create.return_value = {"id": "playlist1"}
     return sp
 
@@ -24,10 +22,10 @@ def spotify(user_mock, test_db, mock_spotify):
 def avaliar(user_mock, test_db):
     """Grava uma review; cada faixa é a nota, ou None para faixa ignorada."""
 
-    def _avaliar(album_id, notas, dia=1, nome="Disco", artista="Banda", capa=None):
+    def _avaliar(album_id, notas, dia=1):
         review = AlbumReview(
-            user_id=user_mock.id, spotify_album_id=album_id, album_name=nome,
-            artist_name=artista, cover_url=capa, created_at=datetime(2026, 4, dia, 12),
+            user_id=user_mock.id, spotify_album_id=album_id, album_name="Disco",
+            artist_name="Banda", created_at=datetime(2026, 4, dia, 12),
         )
         # Gravadas fora de ordem: o desempate é pelo número da faixa, não pela inserção
         review.tracks = [
@@ -45,12 +43,11 @@ def avaliar(user_mock, test_db):
 
 
 @pytest.fixture
-def gerar(auth_client, test_db):
+def gerar(auth_client):
     def _gerar():
         resposta = auth_client.post("/api/wrapped/generate-monthly", json={"month": 4, "year": 2026})
         assert resposta.status_code == 200, resposta.get_json()
-        dados = resposta.get_json()["data"]
-        return dados, test_db.session.get(BlogPost, dados["post_id"])
+        return resposta.get_json()["data"]
 
     return _gerar
 
@@ -104,38 +101,18 @@ def test_mais_de_cem_faixas_vao_em_lotes(avaliar, gerar, spotify):
 
 
 def test_so_album_customizado_nao_cria_playlist_nem_link(avaliar, gerar, spotify):
-    avaliar(CUSTOM, [10], nome="Demo", artista="Eu", capa="https://img/demo.jpg")
+    avaliar(CUSTOM, [10])
 
-    dados, post = gerar()
+    dados = gerar()
 
     assert dados["playlist_url"] is None
     spotify.current_user_playlist_create.assert_not_called()
-    assert "href" not in post.content and "playlist" not in (post.content + post.summary).lower()
-    # O melhor do mês é o customizado: dados da review, sem ir ao Spotify
-    spotify.album.assert_not_called()
-    assert "Demo" in post.content and "Eu" in post.content
-    assert post.cover_image_url == "https://img/demo.jpg"
-    assert [(m.target_id, m.target_name) for m in post.mentions] == [(CUSTOM, "Demo")]
 
 
 def test_falha_ao_criar_a_playlist_nao_gera_link(avaliar, gerar, spotify):
     spotify.current_user_playlist_create.side_effect = RuntimeError("Spotify fora")
     avaliar("A", [9])
 
-    dados, post = gerar()
+    dados = gerar()
 
     assert dados["playlist_url"] is None
-    assert "href" not in post.content
-
-
-def test_conteudo_passa_igual_pela_limpeza_e_escapa_os_nomes(avaliar, gerar):
-    avaliar(CUSTOM, [10], nome="<b>A & B</b>", artista='O "Trio" <3')
-    avaliar("A", [8], dia=2)
-
-    _, post = gerar()
-
-    assert sanitize_post_html(post.content) == post.content
-    assert "&lt;b&gt;A &amp; B&lt;/b&gt;" in post.content
-    assert 'O "Trio" &lt;3' in post.content
-    assert "10.0 / 10" in post.content and "9.0 / 10" in post.content  # nota e média
-    assert 'href="https://open.spotify.com/playlist/playlist1"' in post.content

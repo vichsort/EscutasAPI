@@ -1,5 +1,5 @@
-from typing import Literal, Optional
-from pydantic import BaseModel, ConfigDict, Field, StrictInt, UUID4
+from typing import Optional
+from pydantic import BaseModel, ConfigDict, Field, StrictInt
 from app.serialization import UtcDatetime
 from app.utils.date_util import now_brasilia
 
@@ -15,12 +15,5 @@ class WrappedOutput(BaseModel):
     year: int
     is_generating: bool = False
     generated_at: Optional[UtcDatetime] = None
-    post_id: Optional[UUID4] = None
-    post_slug: Optional[str] = None
-    post_status: Optional[str] = None
     playlist_url: Optional[str] = None
     playlist_status: Optional[str] = None
-
-class WrappedResult(WrappedOutput):
-    # CREATED: rascunho novo; UPDATED: refeito, porque ninguém mexeu nele; KEPT: não foi tocado
-    post_action: Literal['CREATED', 'UPDATED', 'KEPT']

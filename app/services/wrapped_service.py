@@ -1,22 +1,14 @@
-import hashlib
-import json
 from datetime import datetime, timedelta, timezone
-from flask import current_app
-from requests.exceptions import RequestException
 from sqlalchemy import or_, update
 from sqlalchemy.dialects.postgresql import insert
-from spotipy.exceptions import SpotifyBaseException
 from app.extensions import db
-from app.models import BlogPost, BlogPostMention, MonthlyWrapped, User
-from app.utils import get_monthly_summary, generate_monthly_post_content, sanitize_post_html, sync_post_mentions
+from app.models import MonthlyWrapped, User
+from app.utils import get_monthly_summary
 from app.utils.date_util import now_brasilia
 from app.services.spotify_service import SpotifyService
-from app.services.blog_service import BlogService
-from app.schemas import PostCreate, WrappedOutput, WrappedResult
+from app.schemas import WrappedOutput
 from app.exceptions import BusinessRuleError, ConflictError
 from app.constants import MESES
-
-POST_ACTIONS = ('CREATED', 'UPDATED', 'KEPT')
 
 # Se o processo cair no meio, o mês volta a poder ser gerado depois disto
 GENERATION_TIMEOUT = timedelta(minutes=5)
@@ -24,13 +16,10 @@ GENERATION_TIMEOUT = timedelta(minutes=5)
 def _utc_now():
     return datetime.now(timezone.utc).replace(tzinfo=None)
 
-def _post_hash(title, summary, content, cover_image_url) -> str:
-    return hashlib.sha256(json.dumps([title, summary, content, cover_image_url]).encode()).hexdigest()
-
 class WrappedService:
     """
-    O Maestro. 
-    Coordena a extração de dados, a API do Spotify e a criação do rascunho no Blog.
+    O Maestro.
+    Coordena a extração de dados e a playlist do mês no Spotify.
     """
 
     @staticmethod
@@ -41,7 +30,7 @@ class WrappedService:
         return WrappedOutput(**WrappedService._describe(record))
 
     @staticmethod
-    def generate_wrapped(user_id, month: int, year: int) -> WrappedResult:
+    def generate_wrapped(user_id, month: int, year: int) -> WrappedOutput:
         user = db.session.get(User, user_id)
         if not user:
             raise BusinessRuleError("Usuário não encontrado.")
@@ -65,20 +54,16 @@ class WrappedService:
                             " Tente de novo.")
             raise BusinessRuleError(problem)
 
-        # Se o Spotify estiver recusando tudo, para aqui, antes de criar qualquer coisa
-        best_album = WrappedService._best_album(stats['best_review'])
-
         started_at = WrappedService._start(user_id, month, year)
         try:
             record = MonthlyWrapped.query.filter_by(user_id=user_id, month=month, year=year)\
                 .populate_existing().one()
 
             WrappedService._sync_playlist(user, record, nome_mes, stats['playlist_track_ids'])
-            post_action = WrappedService._save_post(record, stats, best_album, (year, month) == (hoje.year, hoje.month))
+            record.generated_at = _utc_now()
+            db.session.commit()
 
-            return WrappedResult(
-                **{**WrappedService._describe(record), 'is_generating': False}, post_action=post_action
-            )
+            return WrappedOutput(**{**WrappedService._describe(record), 'is_generating': False})
         finally:
             WrappedService._finish(user_id, month, year, started_at)
 
@@ -119,31 +104,6 @@ class WrappedService:
         db.session.commit()
 
     # - - - Etapas - - -
-
-    @staticmethod
-    def _best_album(review) -> dict:
-        """Dados do melhor álbum do mês: os do Spotify ou, sem eles, os gravados na review."""
-        from_review = {
-            'id': review.spotify_album_id,
-            'name': review.album_name,
-            'artist': review.artist_name,
-            'cover': review.cover_url
-        }
-        if review.spotify_album_id.startswith('custom:'):
-            return from_review
-
-        try:
-            album = SpotifyService.get_client().album(review.spotify_album_id)
-        except (SpotifyBaseException, RequestException) as e:
-            current_app.logger.warning(f"[wrapped] álbum {review.spotify_album_id} sem dados do Spotify: {e!r}")
-            return from_review
-
-        return {
-            'id': review.spotify_album_id,
-            'name': album['name'],
-            'artist': album['artists'][0]['name'],
-            'cover': album['images'][0]['url'] if album['images'] else None
-        }
 
     @staticmethod
     def _sync_playlist(user, record, nome_mes: str, track_ids: list):
@@ -231,65 +191,13 @@ class WrappedService:
         return [f"spotify:track:{track_id}" for track_id in track_ids]
 
     @staticmethod
-    def _save_post(record, stats: dict, best_album: dict, is_current_month: bool) -> str:
-        """Cria o rascunho ou refaz o que ainda está como foi gerado. Devolve um de POST_ACTIONS."""
-        title, summary, content = generate_monthly_post_content(
-            month=record.month,
-            year=record.year,
-            stats=stats,
-            best_album_name=best_album['name'],
-            best_album_artist=best_album['artist'],
-            playlist_url=record.playlist_url,
-            is_current_month=is_current_month
-        )
-        data = PostCreate(
-            title=title,
-            summary=summary,
-            content=content,
-            cover_image_url=best_album['cover'],
-            mentions=[{"target_type": "ALBUM", "target_id": best_album['id'], "target_name": best_album['name']}]
-        )
-
-        # Trava a linha: um salvamento do editor entre a comparação e a gravação seria perdido
-        post = record.post_id and BlogPost.query.filter_by(id=record.post_id)\
-            .with_for_update().populate_existing().first()
-
-        if not post:
-            post = BlogService.add_draft(record.user_id, data)
-            record.post_id = post.id
-            action = 'CREATED'
-        elif post.status == 'DRAFT' and WrappedService._hash_of(post) == record.post_hash:
-            post.title = data.title
-            post.summary = data.summary
-            post.content = sanitize_post_html(data.content)
-            post.cover_image_url = data.cover_image_url
-            sync_post_mentions(post.id, data.mentions, db.session, BlogPostMention)
-            action = 'UPDATED'
-        else:
-            action = 'KEPT'
-
-        if action != 'KEPT':
-            record.post_hash = WrappedService._hash_of(post)
-        record.generated_at = _utc_now()
-        db.session.commit()
-        return action
-
-    @staticmethod
-    def _hash_of(post) -> str:
-        return _post_hash(post.title, post.summary, post.content, post.cover_image_url)
-
-    @staticmethod
     def _describe(record) -> dict:
-        post = db.session.get(BlogPost, record.post_id) if record.post_id else None
         since = record.generating_since
         return {
             'month': record.month,
             'year': record.year,
             'is_generating': bool(since and since >= _utc_now() - GENERATION_TIMEOUT),
             'generated_at': record.generated_at,
-            'post_id': post.id if post else None,
-            'post_slug': post.slug if post else None,
-            'post_status': post.status if post else None,
             'playlist_url': record.playlist_url,
             'playlist_status': record.playlist_status
         }

@@ -1,11 +1,9 @@
-"""Escrever, publicar, listar e ler posts, e o rascunho gerado pelo wrapped."""
+"""Escrever, publicar, listar e ler posts."""
 import re
 
 import pytest
-from spotipy.exceptions import SpotifyException
 
 from app.services.blog_service import RESERVED_SLUGS
-from tests.contract.conftest import ALBUM_COMPLETO
 from tests.contract.contrato import (
     assert_contrato,
     assert_iso_datetime,
@@ -195,88 +193,3 @@ def test_edicao_invalida_e_recusada(api, criar_post, alteracao):
     post = criar_post()
 
     assert api.put(f"/api/blog/{post['id']}", json=alteracao).status_code == 400
-
-
-@pytest.fixture
-def gerar_wrapped(api):
-    return lambda: api.post("/api/wrapped/generate-monthly", json={"month": 4, "year": 2026})
-
-
-def test_wrapped(gerar_wrapped, criar_review):
-    # wrapped_store.js guarda o data como resultado
-    criar_review(listened_date="15/04/2026")
-
-    assert_contrato(dados_da(gerar_wrapped()), {"post_id": str, "post_slug": str, "playlist_url": str})
-
-
-def test_rascunho_do_wrapped_e_html(gerar_wrapped, criar_review, api):
-    # O front exibe com v-html e não converte Markdown
-    criar_review(listened_date="15/04/2026")
-    wrapped = dados_da(gerar_wrapped())
-
-    post = dados_da(api.put(f"/api/blog/{wrapped['post_id']}", json={"status": "PUBLISHED"}))
-
-    markdown = re.findall(r"^#+ |\*\*|\]\(http", post["content"], re.M)
-    assert not markdown, f"Markdown no conteúdo: {markdown}"
-
-
-def test_wrapped_mostra_a_nota_na_escala_de_0_a_10(gerar_wrapped, criar_review, api):
-    criar_review(nota=10.0, listened_date="15/04/2026")
-    wrapped = dados_da(gerar_wrapped())
-
-    post = dados_da(api.put(f"/api/blog/{wrapped['post_id']}", json={"status": "PUBLISHED"}))
-
-    assert "/ 5.0" not in post["content"]
-
-
-def test_wrapped_com_album_customizado(gerar_wrapped, criar_review, spotify):
-    def album_do_spotify(album_id, *args, **kwargs):
-        if album_id.startswith("custom:"):
-            raise SpotifyException(400, -1, "Invalid base62 id")
-        return ALBUM_COMPLETO
-
-    spotify.album.side_effect = album_do_spotify
-    criar_review(album_id="custom:123e4567-e89b-12d3-a456-426614174000", nota=10.0, listened_date="15/04/2026")
-    criar_review(album_id="alb1", nota=8.0, listened_date="16/04/2026")
-
-    assert gerar_wrapped().status_code == 200
-
-
-# WrappedView.vue: a mesma forma antes e depois de gerar
-WRAPPED = {
-    "month": int,
-    "year": int,
-    "is_generating": bool,
-    "generated_at": assert_iso_datetime,
-    "post_id": str,
-    "post_slug": str,
-    "post_status": str,
-    "playlist_url": str,
-    "playlist_status": str,
-}
-
-
-def test_tela_do_wrapped(gerar_wrapped, criar_review, api):
-    criar_review(listened_date="15/04/2026")
-    mes = {"month": 4, "year": 2026}
-
-    antes = dados_da(api.get("/api/wrapped/monthly", query_string=mes))
-    assert_contrato(antes, {**dict.fromkeys(WRAPPED, lambda valor: None), **dict(month=int, year=int, is_generating=bool)})
-    assert antes["generated_at"] is None
-
-    gerado = dados_da(gerar_wrapped())
-    assert_contrato(gerado, {**WRAPPED, "post_action": str})
-    assert_contrato(dados_da(api.get("/api/wrapped/monthly", query_string=mes)), WRAPPED)
-
-    # O botão abre o editor pelo id
-    assert_contrato(dados_da(api.get(f"/api/blog/my-posts/{gerado['post_id']}")), POST_COMPLETO)
-
-
-def test_valores_que_a_tela_do_wrapped_trata(front_src):
-    # Situação nova na API sem texto na tela ficaria sem explicação
-    from app.models.monthly_wrapped import PLAYLIST_STATUSES
-    from app.services.wrapped_service import POST_ACTIONS
-
-    codigo = (front_src / "constants" / "wrapped_constants.js").read_text(encoding="utf-8")
-
-    assert not [valor for valor in (*PLAYLIST_STATUSES, *POST_ACTIONS) if not re.search(rf"\b{valor}\b", codigo)]

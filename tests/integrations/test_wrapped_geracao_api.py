@@ -8,10 +8,9 @@ import pytest
 from flask_jwt_extended import create_access_token
 from spotipy.exceptions import SpotifyException, SpotifyOauthError
 
-from app.exceptions import SpotifyRateLimitError
 from app.extensions import limiter
 from app.models import AlbumReview, BlogPost, MonthlyWrapped, TrackReview, User
-from app.services import BlogService, SpotifyService
+from app.services import SpotifyService
 
 ROTA = "/api/wrapped/generate-monthly"
 CUSTOM = "custom:123e4567-e89b-12d3-a456-426614174000"
@@ -31,7 +30,6 @@ def spotify(user_mock, test_db, mock_spotify):
     test_db.session.commit()
 
     sp = mock_spotify.return_value
-    sp.album.side_effect = lambda id_: {"name": f"Disco {id_}", "artists": [{"name": "Banda"}], "images": []}
     sp.current_user_playlist_create.side_effect = [{"id": f"playlist{n}"} for n in range(1, 10)]
     return sp
 
@@ -110,7 +108,7 @@ def test_corpo_invalido_responde_400_com_texto(auth_client, avaliar, corpo):
 
     assert resposta.status_code == 400, resposta.get_json()
     assert resposta.get_json()["message"]
-    assert BlogPost.query.count() == 0
+    assert MonthlyWrapped.query.count() == 0
 
 
 def test_json_malformado_responde_400(auth_client, avaliar):
@@ -139,30 +137,22 @@ def test_mes_futuro_e_o_de_brasilia(gerar, relogio, avaliar):
     assert "ainda não começou" in gerar(status=400, month=5)["message"]
 
 
-def test_mes_atual_pode_ser_gerado_e_o_texto_nao_diz_que_acabou(gerar, relogio, avaliar, test_db):
+def test_mes_atual_pode_ser_gerado(gerar, relogio, avaliar):
     avaliar("a")
     relogio(datetime(2026, 4, 20, 12))
-    parcial = test_db.session.get(BlogPost, gerar()["post_id"]).content
-    assert "ainda não acabou" in parcial
 
-    relogio(datetime(2026, 5, 2, 12))
-    completo = test_db.session.get(BlogPost, gerar()["post_id"]).content
-    assert "acabou e" in completo and "ainda não acabou" not in completo
+    assert gerar()["playlist_status"] == "READY"
 
 
-# --- Privacidade e melhor do mês ---
+# --- Privacidade ---
 
-def test_review_privada_fica_fora_de_tudo(gerar, avaliar, spotify, test_db):
+def test_review_privada_fica_fora_da_playlist(gerar, avaliar, spotify):
     avaliar("publico", nota=6)
     avaliar("segredo", nota=10, is_private=True)
 
-    post = test_db.session.get(BlogPost, gerar()["post_id"])
+    gerar()
 
     assert adicionadas(spotify) == ["publico.1"]
-    assert "segredo" not in post.content and "publico" in post.content
-    assert "6.0 / 10" in post.content and "10.0 / 10" not in post.content
-    assert "por 1 álbum." in post.summary and "1 álbum</strong>" in post.content
-    assert [m.target_id for m in post.mentions] == ["publico"]
 
 
 def test_mes_so_com_privadas_nao_gera(gerar, avaliar, spotify):
@@ -233,79 +223,36 @@ def test_sem_nenhuma_media_tambem_tira_as_que_viraram_privadas(gerar, avaliar, s
     assert removidas(spotify) == ["a.1"]
 
 
-def test_review_sem_media_nao_e_a_melhor(gerar, avaliar, test_db):
-    avaliar("boa", nota=7)
-    avaliar("sem_media", average_score=None)
-
-    assert "Disco boa" in test_db.session.get(BlogPost, gerar()["post_id"]).content
-
-
 def test_mes_sem_nenhuma_media_nao_gera(gerar, avaliar):
     avaliar("sem_media", average_score=None)
 
     assert "nota" in gerar(status=400)["message"]
-    assert BlogPost.query.count() == 0
 
 
 # --- Gerar de novo ---
 
-def test_gerar_de_novo_reaproveita_playlist_e_rascunho(gerar, avaliar, spotify):
+def test_gerar_de_novo_reaproveita_a_playlist_e_nao_cria_post(gerar, avaliar, spotify):
     avaliar("a")
     primeira, segunda = gerar(), gerar()
 
-    assert BlogPost.query.count() == 1
+    assert BlogPost.query.count() == 0
     assert spotify.current_user_playlist_create.call_count == 1
     assert adicionadas(spotify) == ["a.1"]
-    assert (primeira["post_action"], segunda["post_action"]) == ("CREATED", "UPDATED")
-    assert (segunda["post_id"], segunda["playlist_url"]) == (primeira["post_id"], f"{LINK}playlist1")
+    assert primeira["playlist_url"] == segunda["playlist_url"] == f"{LINK}playlist1"
 
 
-def test_rascunho_intocado_e_playlist_acompanham_as_reviews(gerar, avaliar, spotify, test_db):
+def test_playlist_acompanha_as_reviews(gerar, avaliar, spotify, test_db):
     avaliar("a", nota=7)
     b = avaliar("b", nota=6)
-    slug = gerar()["post_slug"]
+    gerar()
     avaliar("c", nota=9)
     b.is_private = True
     test_db.session.commit()
 
-    dados = gerar()
+    gerar()
 
     assert adicionadas(spotify) == ["a.1", "b.1", "c.1"]
     assert removidas(spotify) == ["b.1"]
-    post = test_db.session.get(BlogPost, dados["post_id"])
-    assert "Disco c" in post.content and post.slug == slug
-    assert [m.target_id for m in post.mentions] == ["c"]
-
-
-@pytest.mark.parametrize("alteracao", [
-    {"content": "<p>Meu texto</p>"}, {"title": "Outro título"}, {"cover_image_url": "https://img/x.jpg"},
-    {"status": "PUBLISHED"},
-], ids=["texto", "titulo", "capa", "publicado"])
-def test_nao_sobrescreve_o_que_o_usuario_mudou(gerar, avaliar, auth_client, alteracao, spotify):
-    avaliar("a")
-    post_id = gerar()["post_id"]
-    antes = auth_client.put(f"/api/blog/{post_id}", json=alteracao).get_json()["data"]
-    avaliar("b", nota=10)
-
-    dados = gerar()
-
-    assert dados["post_action"] == "KEPT"
-    assert dados["post_id"] == post_id and BlogPost.query.count() == 1
-    assert auth_client.get(f"/api/blog/my-posts/{post_id}").get_json()["data"] == antes
-    assert adicionadas(spotify) == ["a.1", "b.1"]  # a playlist acompanha mesmo assim
-
-
-def test_rascunho_excluido_ganha_outro_com_a_mesma_playlist(gerar, consultar, avaliar, auth_client, spotify):
-    avaliar("a")
-    primeiro = gerar()["post_id"]
-    assert auth_client.delete(f"/api/blog/{primeiro}").status_code == 200
-    assert consultar()["post_id"] is None
-
-    dados = gerar()
-
-    assert dados["post_action"] == "CREATED" and dados["post_id"] != primeiro
-    assert dados["playlist_url"] == f"{LINK}playlist1"
-    assert spotify.current_user_playlist_create.call_count == 1
 
 
 def test_playlist_apagada_volta_para_a_biblioteca(gerar, avaliar, spotify):
@@ -319,7 +266,7 @@ def test_playlist_apagada_volta_para_a_biblioteca(gerar, avaliar, spotify):
     spotify.current_user_follow_playlist.assert_called_once_with("playlist1")
 
 
-def test_playlist_que_nao_existe_mais_e_recriada_inteira(gerar, avaliar, spotify, test_db):
+def test_playlist_que_nao_existe_mais_e_recriada_inteira(gerar, avaliar, spotify):
     avaliar("a")
     gerar()
     spotify.current_user_follow_playlist.side_effect = SpotifyException(404, -1, "Not found")
@@ -329,11 +276,9 @@ def test_playlist_que_nao_existe_mais_e_recriada_inteira(gerar, avaliar, spotify
 
     assert dados["playlist_url"] == f"{LINK}playlist2"
     assert adicionadas(spotify) == ["a.1"]
-    conteudo = test_db.session.get(BlogPost, dados["post_id"]).content
-    assert "playlist2" in conteudo and "playlist1" not in conteudo
 
 
-def test_falha_ao_atualizar_mantem_o_link_que_ja_funcionava(gerar, avaliar, spotify, test_db):
+def test_falha_ao_atualizar_mantem_o_link_que_ja_funcionava(gerar, avaliar, spotify):
     avaliar("a")
     gerar()
     avaliar("b")
@@ -342,7 +287,6 @@ def test_falha_ao_atualizar_mantem_o_link_que_ja_funcionava(gerar, avaliar, spot
     dados = gerar()
 
     assert (dados["playlist_status"], dados["playlist_url"]) == ("OUTDATED", f"{LINK}playlist1")
-    assert "playlist1" in test_db.session.get(BlogPost, dados["post_id"]).content
 
 
 def test_cada_mes_e_cada_usuario_tem_o_seu(gerar, avaliar, client, test_db):
@@ -353,17 +297,17 @@ def test_cada_mes_e_cada_usuario_tem_o_seu(gerar, avaliar, client, test_db):
     test_db.session.add(outro)
     test_db.session.commit()
     abril, marco = gerar(), gerar(month=3)
-    assert abril["post_id"] != marco["post_id"] and abril["playlist_url"] != marco["playlist_url"]
+    assert abril["playlist_url"] != marco["playlist_url"]
 
     resposta = client.get("/api/wrapped/monthly?month=4&year=2026", headers={
         "Authorization": f"Bearer {create_access_token(identity=str(outro.id))}"})
 
-    assert resposta.get_json()["data"]["post_id"] is None
+    assert resposta.get_json()["data"]["playlist_url"] is None
 
 
 # --- Falhas no meio do caminho ---
 
-def test_sem_playlist_por_falha_e_depois_completa_o_rascunho(gerar, avaliar, spotify, test_db):
+def test_falha_ao_criar_a_playlist_e_corrigida_ao_gerar_de_novo(gerar, avaliar, spotify):
     avaliar("a")
     spotify.current_user_playlist_create.side_effect = [RuntimeError("fora"), {"id": "playlist1"}]
 
@@ -371,8 +315,7 @@ def test_sem_playlist_por_falha_e_depois_completa_o_rascunho(gerar, avaliar, spo
     assert (primeira["playlist_status"], primeira["playlist_url"]) == ("FAILED", None)
 
     segunda = gerar()
-    assert (segunda["playlist_status"], segunda["post_id"]) == ("READY", primeira["post_id"])
-    assert "playlist1" in test_db.session.get(BlogPost, segunda["post_id"]).content
+    assert (segunda["playlist_status"], segunda["playlist_url"]) == ("READY", f"{LINK}playlist1")
 
 
 def test_so_customizado_diz_que_nao_ha_faixas(gerar, avaliar):
@@ -381,7 +324,6 @@ def test_so_customizado_diz_que_nao_ha_faixas(gerar, avaliar):
     dados = gerar()
 
     assert (dados["playlist_status"], dados["playlist_url"]) == ("NO_TRACKS", None)
-    assert dados["post_id"]
 
 
 def test_playlist_pela_metade_continua_de_onde_parou(gerar, avaliar, spotify):
@@ -396,41 +338,6 @@ def test_playlist_pela_metade_continua_de_onde_parou(gerar, avaliar, spotify):
     assert dados["playlist_status"] == "READY"
     assert adicionadas(spotify) == ["alb100.1"]
     assert spotify.current_user_playlist_create.call_count == 1
-
-
-def test_falha_ao_salvar_o_post_nao_perde_a_playlist(gerar, consultar, avaliar, spotify, monkeypatch):
-    avaliar("a")
-    with monkeypatch.context() as m:
-        m.setattr(BlogService, "add_draft", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("banco")))
-        gerar(status=500)
-    situacao = consultar()
-    assert (situacao["post_id"], situacao["is_generating"]) == (None, False)
-
-    dados = gerar()
-
-    assert dados["playlist_url"] == f"{LINK}playlist1"
-    assert spotify.current_user_playlist_create.call_count == 1
-    assert BlogPost.query.count() == 1
-
-
-def test_limite_do_spotify_chega_com_o_status_proprio(gerar, avaliar, spotify):
-    avaliar("a")
-    spotify.album.side_effect = SpotifyRateLimitError(quota_exceeded=True, retry_after=60)
-
-    corpo = gerar(status=503)
-
-    assert "Spotify" in corpo["message"] and corpo["retry_after"] == 60
-    spotify.current_user_playlist_create.assert_not_called()
-    assert BlogPost.query.count() == 0
-
-
-def test_album_que_o_spotify_nao_devolve_usa_os_dados_da_review(gerar, avaliar, spotify, test_db):
-    avaliar("a", cover_url="https://img/a.jpg")
-    spotify.album.side_effect = SpotifyException(404, -1, "Not found")
-
-    post = test_db.session.get(BlogPost, gerar()["post_id"])
-
-    assert "Disco a" in post.content and post.cover_image_url == "https://img/a.jpg"
 
 
 # --- Duas requisições ao mesmo tempo ---
@@ -458,36 +365,7 @@ def test_segunda_requisicao_durante_a_geracao_recebe_409(app, gerar, consultar, 
     assert durante["post"].status_code == 409 and durante["post"].get_json()["message"]
     assert durante["get"].get_json()["data"]["is_generating"] is True
     assert spotify.current_user_playlist_create.call_count == 1
-    assert BlogPost.query.count() == 1
     assert consultar()["is_generating"] is False
-
-
-def test_usuarios_diferentes_no_mesmo_mes_nao_disputam_o_slug(app, avaliar, user_mock, test_db):
-    # O título é o mesmo para todos: na virada do mês, várias pessoas geram juntas
-    ids = [user_mock.id]
-    for n in range(3):
-        outro = User(spotify_id=f"u{n}", display_name="Outro", access_token="t", refresh_token="r",
-                     token_expires_at=4102444800)
-        test_db.session.add(outro)
-        test_db.session.flush()
-        ids.append(outro.id)
-    for id_ in ids:
-        avaliar(CUSTOM, user_id=id_)
-    tokens = [create_access_token(identity=str(id_)) for id_ in ids]
-    largada, status = threading.Barrier(len(ids)), []
-
-    def _gerar(token):
-        with app.app_context():
-            largada.wait(timeout=10)
-            status.append(app.test_client().post(
-                ROTA, json={"month": 4, "year": 2026}, headers={"Authorization": f"Bearer {token}"}).status_code)
-
-    abas = [threading.Thread(target=_gerar, args=(token,)) for token in tokens]
-    [aba.start() for aba in abas]
-    [aba.join(timeout=20) for aba in abas]
-
-    assert status == [200] * len(ids)
-    assert BlogPost.query.count() == len(ids)
 
 
 @pytest.mark.parametrize("minutos, status", [(1, 409), (30, 200)], ids=["em_andamento", "processo_caiu"])
@@ -506,14 +384,13 @@ def test_trava_abandonada_vence(gerar, avaliar, user_mock, test_db, minutos, sta
 def test_consulta_antes_e_depois_de_gerar(gerar, consultar, avaliar, spotify):
     avaliar("a")
     antes = consultar()
-    assert antes["generated_at"] is None and antes["post_id"] is None and antes["is_generating"] is False
+    assert antes["generated_at"] is None and antes["is_generating"] is False
     spotify.current_user_playlist_create.assert_not_called()
 
     gerado = gerar()
-    gerado.pop("post_action")
 
     assert consultar() == gerado
-    assert gerado["post_status"] == "DRAFT" and gerado["generated_at"]
+    assert gerado["generated_at"]
 
 
 @pytest.mark.parametrize("query", ["", "month=4", "month=13&year=2026", "month=abril&year=2026"])
@@ -548,4 +425,4 @@ def test_token_recusado_401_e_spotify_fora_503(gerar, avaliar, user_mock, test_d
     gerar(status=401)
     oauth.refresh_access_token.side_effect = RuntimeError("fora")
     gerar(status=503)
-    assert BlogPost.query.count() == 0
+    assert MonthlyWrapped.query.count() == 0

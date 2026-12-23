@@ -22,10 +22,9 @@ def get_monthly_wrapped(current_user):
 @ensure_spotify_token
 def generate_monthly_wrapped(current_user):
     """
-    Gera o Wrapped mensal do usuário logado: 
-    Cria a playlist no Spotify e salva um rascunho no Blog.
-    Gerar de novo o mesmo mês atualiza os dois, sem tocar no texto que o usuário editou ou publicou.
-    
+    Gera o Wrapped mensal do usuário logado: uma playlist no Spotify.
+    Gerar de novo o mesmo mês atualiza a mesma playlist.
+
     Espera um JSON: {"month": 4, "year": 2026}. Sem ele, vale o mês atual.
     """
     # silent: JSON malformado vira None e é recusado na validação, em vez de valer como "sem mês"

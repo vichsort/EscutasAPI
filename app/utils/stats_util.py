@@ -95,7 +95,7 @@ def get_user_review_dates(user_id: str, db_session) -> list:
 def get_monthly_summary(user_id, month: int, year: int, db_session) -> dict:
     """
     Varre o mês do usuário e devolve um dicionário com estatísticas brutas, ou None se não houver
-    reviews. As privadas ficam de fora: o resumo vai para uma playlist e um post públicos.
+    reviews. As privadas ficam de fora: o resumo vai para uma playlist pública.
     """
     in_month = (
         AlbumReview.user_id == user_id,

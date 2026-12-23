@@ -8,7 +8,7 @@ PLAYLIST_STATUSES = ('READY', 'OUTDATED', 'FAILED', 'NO_TRACKS')
 
 class MonthlyWrapped(db.Model):
     """
-    O que já foi gerado para um mês: gerar de novo reaproveita a playlist e o rascunho.
+    O que já foi gerado para um mês: gerar de novo reaproveita a playlist.
     A linha também é a trava contra duas gerações ao mesmo tempo (generating_since).
     """
     __tablename__ = 'monthly_wrappeds'
@@ -17,11 +17,6 @@ class MonthlyWrapped(db.Model):
     user_id = db.Column(UUID(as_uuid=True), db.ForeignKey('users.id', ondelete="CASCADE"), nullable=False)
     month = db.Column(db.Integer, nullable=False)
     year = db.Column(db.Integer, nullable=False)
-
-    # Nulo: ainda não foi salvo, ou o usuário excluiu
-    post_id = db.Column(UUID(as_uuid=True), db.ForeignKey('blog_posts.id', ondelete="SET NULL"), nullable=True)
-    # Resumo (SHA-256) do texto como foi gerado: se o do post for outro, o usuário editou
-    post_hash = db.Column(db.String(64), nullable=True)
 
     playlist_id = db.Column(db.String(100), nullable=True)
     # Só as faixas que o Escutas colocou; as que o usuário acrescentar no Spotify não entram aqui

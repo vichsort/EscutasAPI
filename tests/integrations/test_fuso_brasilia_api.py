@@ -5,7 +5,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from app.extensions import cache
-from app.models import AlbumReview, BlogPost, TrackReview
+from app.models import AlbumReview, TrackReview
 from app.services import StatsService
 from app.utils import get_monthly_summary
 
@@ -126,15 +126,15 @@ def test_virada_do_ano_no_titulo_do_mes(api, gravar):
     assert gerar(1, 2027) == 400
 
 
-def test_wrapped_sem_mes_usa_o_mes_de_brasilia(api, gravar, relogio, test_db):
+def test_wrapped_sem_mes_usa_o_mes_de_brasilia(api, gravar, relogio):
     gravar(VIRADA_DO_ANO)
     relogio(VIRADA_DO_ANO)
 
     resposta = api.post("/api/wrapped/generate-monthly", json={})
 
     assert resposta.status_code == 200, resposta.get_json()
-    post = test_db.session.get(BlogPost, resposta.get_json()["data"]["post_id"])
-    assert "Dezembro de 2026" in post.title
+    dados = resposta.get_json()["data"]
+    assert (dados["month"], dados["year"]) == (12, 2026)
 
 
 def test_limites_do_mes(api, gravar):

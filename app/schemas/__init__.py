@@ -6,7 +6,7 @@ from .review import TrackInput, AlbumInput, ReviewCreate, TrackOutput, ReviewSum
 from .search import SearchResult
 from .spotify import CurrentPlaybackResponse, SuggestionResponse
 from .user import UserPublic, UserProfile, StatsOverview, TopArtistStat, UserStatsOutput
-from .wrapped import WrappedInput, WrappedOutput, WrappedResult
+from .wrapped import WrappedInput, WrappedOutput
 
 __all__ = [
     'AlbumBase',
@@ -54,6 +54,5 @@ __all__ = [
     'ReviewHistoryQuery',
     'AlbumReviewsQuery',
     'WrappedInput',
-    'WrappedOutput',
-    'WrappedResult'
+    'WrappedOutput'
 ]
