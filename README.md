@@ -91,7 +91,16 @@ SPOTIFY_REDIRECT_URI="http://127.0.0.1:5000/api/callback"
 # Se não definido, usa memória RAM simples
 # REDIS_URL="redis://localhost:6379/0"
 
+# --- Produção (Opcional) ---
+# TRUSTED_PROXY_COUNT=1
+# DATABASE_DISABLE_OPTIONS=true
+
 ```
+
+As duas últimas dependem de onde a API roda:
+
+* **`TRUSTED_PROXY_COUNT`** (padrão `0`): quantos proxies ficam na frente da API. O limite de tentativas de login é por IP; sem isto, atrás de um proxy todos dividem a mesma cota. Use o número exato: com um valor maior que o real, qualquer um forja o próprio IP no `X-Forwarded-For`. Com `0`, esse cabeçalho é ignorado.
+* **`DATABASE_DISABLE_OPTIONS`** (padrão desligado): ligue se o PgBouncer recusar a conexão com `unsupported startup parameter: options`. O fuso UTC, que ia nesse parâmetro, passa a ser definido em cada transação.
 
 ### 4. Configurando o Ngrok (Tunelamento)
 
@@ -184,12 +193,19 @@ Divididos em três subpastas, os tests efetuados com pytest concluem verificaç�
 
 A API possui uma suíte de testes de integração e infraestrutura rigorosa, utilizando Mocks para simular a API do Spotify e garantir a segurança das regras de negócio sem consumir cotas de rede.
 
+Os testes apagam as tabelas do banco que usam, por isso só rodam com `TEST_DATABASE_URL` (nunca a `DATABASE_URL`). Use um Postgres descartável:
+
 ```bash
+docker run -d --rm --name escutas-test-pg -e POSTGRES_PASSWORD=t -e POSTGRES_DB=escutas_test -p 55432:5432 postgres:16-alpine
+export TEST_DATABASE_URL=postgresql://postgres:t@localhost:55432/escutas_test
+
 # Rodar todos os testes
-pytest
+python -m pytest
 
 # Rodar testes com log detalhado de falhas
-pytest -v
+python -m pytest -v
+
+docker stop escutas-test-pg
 ```
 
 ### Principais Otimizações

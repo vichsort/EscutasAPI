@@ -63,14 +63,14 @@ def test_explore_rotas_retornam_200_com_dados(client, users):
     assert r.status_code == 200
     data = r.get_json()['data']
     assert len(data) == 1
-    assert data[0]['album_id'] == "albX"
+    assert data[0]['spotify_album_id'] == "albX"
     assert data[0]['review_count'] == 3
     assert data[0]['average_score'] == 9.0
 
     r = client.get('/api/explore/hall-of-fame')
     assert r.status_code == 200
     data = r.get_json()['data']
-    assert [d['album_id'] for d in data] == ["albX"]
+    assert [d['spotify_album_id'] for d in data] == ["albX"]
     assert data[0]['average_score'] == 9.0
 
     r = client.get('/api/explore/feed')

@@ -2,6 +2,8 @@ from app.extensions import db
 from app.models import MonthlyMeta, AlbumReview
 from app.exceptions import BusinessRuleError
 from app.utils import generate_monthly_title
+from app.utils.date_util import in_brasilia_month
+from app.constants import MONTH_TITLE_DEFAULTS, MONTH_TITLE_MAX_LENGTH
 
 class MetaService:
     @staticmethod
@@ -10,8 +12,8 @@ class MetaService:
         Define ou atualiza o título temático de um mês para o usuário (Upsert).
         """
         # Validações de segurança e regra de negócio
-        if not title or len(title) > 30:
-            raise BusinessRuleError("O título deve ter entre 1 e 30 caracteres.")
+        if not title or len(title) > MONTH_TITLE_MAX_LENGTH:
+            raise BusinessRuleError(f"O título deve ter entre 1 e {MONTH_TITLE_MAX_LENGTH} caracteres.")
         if not (1 <= month <= 12):
             raise BusinessRuleError("Mês inválido.")
 
@@ -38,41 +40,22 @@ class MetaService:
         return meta.title if meta else None
 
     @staticmethod
-    def generate_automatic_monthly_title(user_id, month, year):
+    def suggest_monthly_title(user_id, month, year, previous=None) -> str:
         """
-        Analisa os géneros das reviews do utilizador no mês 
-        e gera um título automático.
+        Sorteia um título a partir das reviews do mês, inclusive as privadas. Não grava nada:
+        quem grava é o set_monthly_title. `previous` é o título na tela, para não repetir.
         """
-        # Procura todas as reviews do utilizador naquele mês/ano
-        from sqlalchemy import extract
         reviews = AlbumReview.query.filter(
             AlbumReview.user_id == user_id,
-            extract('month', AlbumReview.created_at) == month,
-            extract('year', AlbumReview.created_at) == year
+            in_brasilia_month(AlbumReview.created_at, month, year)
         ).all()
 
         if not reviews:
-            raise BusinessRuleError("Ainda não tens reviews este mês para gerar um título!")
+            raise BusinessRuleError("Você ainda não tem reviews neste mês para gerar um título.")
 
-        # Coleta todos os géneros (artist_genres é uma lista/JSON no banco)
-        all_genres = []
-        for r in reviews:
-            if r.artist_genres:
-                all_genres.extend(r.artist_genres)
-
-        # Usa o nosso utilitário da Missão 1
-        new_title = generate_monthly_title(all_genres)
-
-        # Guarda ou atualiza na tabela Meta
-        meta = MonthlyMeta.query.filter_by(
-            user_id=user_id, month=month, year=year
-        ).first()
-
-        if not meta:
-            meta = MonthlyMeta(user_id=user_id, month=month, year=year)
-            db.session.add(meta)
-
-        meta.title = new_title
-        db.session.commit()
-
-        return meta
+        return generate_monthly_title(
+            [genre for review in reviews for genre in review.artist_genres or []],
+            artists=[review.artist_name for review in reviews],
+            previous=previous,
+            defaults=MONTH_TITLE_DEFAULTS
+        )

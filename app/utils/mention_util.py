@@ -24,6 +24,11 @@ def sync_post_mentions(post_id, new_mentions_dto: list[MentionBase], db_session,
     for key in keys_to_delete:
         db_session.delete(existing_map[key])
 
+    # Menção gravada antes de o álbum existir na tabela
+    for key in existing_keys & new_keys:
+        if new_map[key].spotify_album_id:
+            existing_map[key].spotify_album_id = new_map[key].spotify_album_id
+
     # Insere
     for key in keys_to_add:
         mention_data = new_map[key]
@@ -31,6 +36,7 @@ def sync_post_mentions(post_id, new_mentions_dto: list[MentionBase], db_session,
             post_id=post_id,
             target_type=mention_data.target_type,
             target_id=mention_data.target_id,
-            target_name=mention_data.target_name
+            target_name=mention_data.target_name,
+            spotify_album_id=mention_data.spotify_album_id
         )
         db_session.add(new_mention)

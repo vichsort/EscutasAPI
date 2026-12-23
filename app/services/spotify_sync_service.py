@@ -5,7 +5,7 @@ from app.extensions import db
 from app.services.spotify_service import SpotifyService
 from app.models import Artist, Album, AlbumTrack
 from app.utils import is_canonical_album, clean_album_title
-from app.exceptions import SpotifyAPIError, EscutasError
+from app.exceptions import SpotifyAPIError, EscutasError, ResourceNotFoundError
 
 # GET /albums?ids= aceita no máximo 20 IDs por chamada
 ALBUMS_BATCH_SIZE = 20
@@ -13,13 +13,18 @@ ALBUMS_BATCH_SIZE = 20
 # nos limites reduzidos do Development Mode de fev/2026.
 ARTIST_ALBUMS_PAGE_LIMIT = 10
 
+def artist_refs(data: dict) -> list:
+    """Os artistas de um objeto de álbum do Spotify, como ficam em Album.artists."""
+    return [{"id": a['id'], "name": a['name']} for a in data['artists'] if a.get('id')]
+
 class SpotifySyncService:
 
     @staticmethod
-    def sync_artist(spotify_artist_id: str, sp=None) -> Artist:
+    def sync_artist(spotify_artist_id: str, sp=None, data: dict = None) -> Artist:
         """
         Busca ou cria um Artist no banco.
         Só vai ao Spotify se não existir ou se needs_sync() for True.
+        Quem já buscou o artista passa a resposta em `data`, e nada é buscado de novo.
         """
         try: 
             artist = Artist.query.filter_by(spotify_artist_id=spotify_artist_id).first()
@@ -27,10 +32,9 @@ class SpotifySyncService:
             if artist and not artist.needs_sync():
                 return artist
 
-            if not sp:
-                sp = SpotifyService.get_client()
-
-            data = sp.artist(spotify_artist_id)
+            if data is None:
+                sp = sp or SpotifyService.get_client()
+                data = sp.artist(spotify_artist_id)
 
             if not artist:
                 artist = Artist(spotify_artist_id=spotify_artist_id)
@@ -62,6 +66,8 @@ class SpotifySyncService:
             album = Album.query.filter_by(spotify_album_id=spotify_album_id).first()
 
             if album and not album.needs_sync():
+                if album.needs_artists():
+                    SpotifySyncService._fill_artists(album, sp)
                 return album
 
             if not sp:
@@ -78,8 +84,23 @@ class SpotifySyncService:
             raise
         except Exception as e:
             db.session.rollback()
+            # 400 é id malformado: para quem abriu o link, dá no mesmo que não existir
+            if isinstance(e, SpotifyException) and e.http_status in (400, 404):
+                raise ResourceNotFoundError("Álbum") from e
             raise SpotifyAPIError(f"Erro ao sincronizar álbum {spotify_album_id}: {str(e)}")
             
+    @staticmethod
+    def _fill_artists(album: Album, sp=None) -> None:
+        """
+        Completa os artistas de um álbum em dia, sem mexer em mais nada dele. Se o Spotify falhar,
+        o álbum abre com o que já tinha, e a próxima leitura tenta de novo.
+        """
+        try:
+            sp = sp or SpotifyService.get_client()
+            album.artists = artist_refs(sp.album(album.spotify_album_id))
+        except Exception as e:
+            current_app.logger.warning(f"[spotify_sync] artistas de {album.spotify_album_id} não buscados: {e!r}")
+
     @staticmethod
     def _upsert_album(data: dict, sp, album: Album = None) -> Album:
         """
@@ -109,6 +130,7 @@ class SpotifySyncService:
         album.clean_name = clean_album_title(raw_name)
         album.artist_name = ", ".join([a['name'] for a in data['artists']])
         album.artist_spotify_id = artist_spotify_id
+        album.artists = artist_refs(data)
         album.cover_url = data['images'][0]['url'] if data['images'] else None
         album.release_date = data['release_date']
         album.total_tracks = data['total_tracks']
@@ -134,6 +156,7 @@ class SpotifySyncService:
                     spotify_track_id=track['id'],
                     album_spotify_id=album.spotify_album_id,
                     name=track['name'],
+                    disc_number=track.get('disc_number'),
                     track_number=track['track_number'],
                     duration_ms=track['duration_ms'],
                     preview_url=track.get('preview_url'),

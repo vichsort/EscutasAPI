@@ -1,41 +1,39 @@
 from flask import Blueprint, request
+from app.constants import MESES
+from app.extensions import limiter
 from app.services import WrappedService
-from app.utils import success_response, error_response, require_auth
-from app.exceptions import BusinessRuleError
-from datetime import datetime
+from app.schemas import CalendarQuery, WrappedInput
+from app.utils import success_response, require_auth, ensure_spotify_token
 
 wrapped_bp = Blueprint('wrapped', __name__, url_prefix='/api/wrapped')
 
-@wrapped_bp.route('/generate-monthly', methods=['POST'])
+@wrapped_bp.route('/monthly', methods=['GET'])
 @require_auth
+def get_monthly_wrapped(current_user):
+    """O que já foi gerado para o mês (?month=4&year=2026). Não consulta o Spotify."""
+    query = CalendarQuery.model_validate(request.args.to_dict())
+    wrapped = WrappedService.get_wrapped(current_user.id, query.month, query.year)
+
+    return success_response(data=wrapped.model_dump(mode='json'), message="Wrapped recuperado com sucesso.")
+
+@wrapped_bp.route('/generate-monthly', methods=['POST'])
+@limiter.limit("5 per minute")
+@require_auth
+@ensure_spotify_token
 def generate_monthly_wrapped(current_user):
     """
-    Gera o Wrapped mensal do usuário logado: 
-    Cria a playlist no Spotify e salva um rascunho no Blog.
-    
-    Espera um JSON: {"month": 4, "year": 2026}
+    Gera o Wrapped mensal do usuário logado: uma playlist no Spotify.
+    Gerar de novo o mesmo mês atualiza a mesma playlist.
+
+    Espera um JSON: {"month": 4, "year": 2026}. Sem ele, vale o mês atual.
     """
-    data = request.get_json() or {}
-    
-    # Se o Front-end não mandar o mês/ano, assumimos o mês atual por padrão
-    hoje = datetime.now()
-    month = data.get('month', hoje.month)
-    year = data.get('year', hoje.year)
+    # silent: JSON malformado vira None e é recusado na validação, em vez de valer como "sem mês"
+    body = request.get_json(force=True, silent=True) if request.get_data() else {}
+    data = WrappedInput.model_validate(body)
 
-    try:
-        result = WrappedService.generate_wrapped(
-            user_id=current_user.id,
-            month=month,
-            year=year
-        )
+    result = WrappedService.generate_wrapped(current_user.id, data.month, data.year)
 
-        return success_response(
-            data=result,
-            message=f"Wrapped de {month}/{year} gerado com sucesso! O rascunho está pronto no seu blog."
-        )
-
-    except BusinessRuleError as e:
-        return error_response(message=str(e), status_code=400)
-    except Exception as e:
-        print(f"Erro Crítico no Wrapped: {e}")
-        return error_response("Ocorreu um erro ao gerar o seu Wrapped. Tente novamente mais tarde.", status_code=500)
+    return success_response(
+        data=result.model_dump(mode='json'),
+        message=f"Wrapped de {MESES[data.month]} de {data.year} gerado com sucesso!"
+    )

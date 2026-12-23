@@ -11,9 +11,10 @@ def success_response(data=None, message="Success", status_code=200):
     }
     return jsonify(response), status_code
 
-def paginated_response(pagination, message="Success"):
+def paginated_response(pagination, message="Success", extra_meta=None):
     """
     Transforma um objeto Pagination do SQLAlchemy em resposta JSON padrão.
+    O que vale para a lista toda, e não para um item, vai em extra_meta.
     """
     if isinstance(pagination, dict):
         items = pagination["items"]
@@ -40,7 +41,7 @@ def paginated_response(pagination, message="Success"):
         "status": "success",
         "message": message,
         "data": items,
-        "meta": meta
+        "meta": {**meta, **(extra_meta or {})}
     }), 200
 
 def error_response(message, status_code=400, payload=None):

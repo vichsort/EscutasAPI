@@ -1,6 +1,6 @@
 from pydantic import BaseModel, Field, ConfigDict, UUID4, field_validator
 from typing import Optional, List, Literal
-from datetime import datetime
+from app.serialization import UtcDatetime
 import re
 
 TargetType = Literal['REVIEW', 'ARTIST', 'ALBUM', 'TRACK']
@@ -9,6 +9,8 @@ class MentionBase(BaseModel):
     target_type: TargetType
     target_id: str
     target_name: Optional[str] = None
+    # O link da menção de faixa abre o álbum dela
+    spotify_album_id: Optional[str] = Field(None, max_length=255)
 
 class MentionResponse(MentionBase):
     model_config = ConfigDict(from_attributes=True)
@@ -18,7 +20,7 @@ class PostCreate(BaseModel):
     title: str = Field(..., min_length=5, max_length=255)
     content: str
     summary: Optional[str] = Field(None, max_length=500)
-    cover_image_url: Optional[str] = None
+    cover_image_url: Optional[str] = Field(None, max_length=500)
     slug: Optional[str] = Field(None, min_length=5, max_length=255)
     mentions: List[MentionBase] = Field(default_factory=list)
 
@@ -30,17 +32,18 @@ class PostCreate(BaseModel):
         return v
 
 class PostUpdate(BaseModel):
-    title: Optional[str] = None
-    summary: Optional[str] = None
-    content: Optional[str] = None
-    cover_image_url: Optional[str] = None
-    status: Optional[str] = None
+    """Todo campo pode ser omitido, mas title, content e status não aceitam null."""
+    title: str = Field(None, min_length=5, max_length=255)
+    summary: Optional[str] = Field(None, max_length=500)
+    content: str = None
+    cover_image_url: Optional[str] = Field(None, max_length=500)
+    status: Literal['DRAFT', 'PUBLISHED'] = None
     mentions: Optional[List[MentionBase]] = None
 
 class AuthorSummary(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: UUID4
-    display_name: str
+    display_name: Optional[str] = None  # o Spotify pode devolver nulo
     avatar_url: Optional[str] = None
 
 class BlogPostList(BaseModel):
@@ -51,7 +54,9 @@ class BlogPostList(BaseModel):
     slug: str
     summary: Optional[str] = None
     cover_image_url: Optional[str] = None
-    published_at: Optional[datetime] = None
+    status: str
+    created_at: UtcDatetime
+    published_at: Optional[UtcDatetime] = None
     author: AuthorSummary
 
 class BlogPostDetail(BaseModel):
@@ -63,8 +68,8 @@ class BlogPostDetail(BaseModel):
     content: str
     cover_image_url: Optional[str] = None
     status: str
-    created_at: datetime
-    published_at: Optional[datetime] = None
+    created_at: UtcDatetime
+    published_at: Optional[UtcDatetime] = None
     author: AuthorSummary
     mentions: List[MentionResponse] = Field(default_factory=list)
 

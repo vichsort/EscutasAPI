@@ -19,6 +19,9 @@ class BlogPostMention(db.Model):
     # texto da tag para renderização rápida no Front
     target_name = db.Column(db.String(255), nullable=True) 
 
+    # Álbum da faixa mencionada (o link abre o álbum)
+    spotify_album_id = db.Column(db.String(255), nullable=True)
+
 class BlogPost(db.Model):
     __tablename__ = 'blog_posts'
 

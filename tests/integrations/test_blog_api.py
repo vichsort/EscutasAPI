@@ -1,4 +1,6 @@
+import threading
 import pytest
+from flask_jwt_extended import create_access_token
 from app.models import BlogPost, BlogPostMention
 
 def test_ciclo_de_vida_do_blog_com_mencoes(auth_client, test_db):
@@ -102,3 +104,22 @@ def test_gerador_inteligente_de_slugs(auth_client):
     # Post 3 (Mais um clone, o utils deve botar -2)
     r3 = auth_client.post('/api/blog', json=payload)
     assert r3.get_json()['data']['slug'] == "os-melhores-de-2025-2"
+
+
+def test_titulos_iguais_ao_mesmo_tempo_nao_disputam_o_slug(app, user_mock, test_db):
+    tokens = [create_access_token(identity=str(user_mock.id))] * 4
+    largada, status = threading.Barrier(len(tokens)), []
+
+    def _criar(token):
+        with app.app_context():
+            largada.wait(timeout=10)
+            status.append(app.test_client().post(
+                "/api/blog", json={"title": "Mesmo título", "content": "<p>Um texto qualquer</p>"},
+                headers={"Authorization": f"Bearer {token}"}).status_code)
+
+    abas = [threading.Thread(target=_criar, args=(token,)) for token in tokens]
+    [aba.start() for aba in abas]
+    [aba.join(timeout=20) for aba in abas]
+
+    assert status == [201] * len(tokens)
+    assert len({post.slug for post in BlogPost.query.all()}) == len(tokens)

@@ -1,4 +1,6 @@
 from flask import Blueprint, request, jsonify
+from flask_limiter.util import get_remote_address
+from app.extensions import limiter
 from app.services import AuthService, SpotifyService
 from app.utils import success_response
 from app.exceptions import AuthenticationError
@@ -17,6 +19,7 @@ def get_spotify_url():
     return jsonify({"url": auth_url})
 
 @auth_bp.route('/callback', methods=['GET'])
+@limiter.limit("20 per minute", key_func=get_remote_address)
 def callback():
     """
     Recebe code -> Chama Service -> Retorna JWT e UserDTO
@@ -37,7 +40,7 @@ def callback():
 
     try:
         user, api_token = AuthService.execute_login(code, redirect_uri)
-        user_dto = UserPublic.model_validate(user).model_dump()
+        user_dto = UserPublic.model_validate(user).model_dump(mode='json')
 
         return success_response(
             data={

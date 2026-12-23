@@ -10,8 +10,9 @@ from flask import current_app
 from spotipy import Spotify
 from spotipy.oauth2 import SpotifyOAuth, SpotifyClientCredentials
 from spotipy.cache_handler import MemoryCacheHandler
-from spotipy.exceptions import SpotifyException
+from spotipy.exceptions import SpotifyException, SpotifyOauthError
 from app.extensions import db, cache
+from app.models import AlbumReview
 from app.schemas import AlbumBase, CurrentPlaybackResponse, SuggestionResponse
 from app.exceptions import SpotifyAPIError, AuthenticationError, SpotifyRateLimitError
 from app.constants import SPOTIFY_MAX_RETRY_AFTER
@@ -82,8 +83,7 @@ class EscutasSpotify(Spotify):
 
 
 class SpotifyService:
-    _client_cache: dict = {}
-    
+
     @staticmethod
     def get_oauth_object(redirect_uri=None):
         """
@@ -101,7 +101,9 @@ class SpotifyService:
             redirect_uri=redirect_uri,
             scope=current_app.config['SPOTIFY_SCOPE'],
             cache_handler=MemoryCacheHandler(), 
-            show_dialog=True
+            show_dialog=True,
+            # O padrão do spotipy é esperar para sempre
+            requests_timeout=10
         )
 
     @staticmethod
@@ -109,7 +111,8 @@ class SpotifyService:
         """
         Retorna cliente Spotify. 
         Se 'user' for None, usa o modo genérico da aplicação (Client Credentials Flow).
-        Se 'user' for fornecido, usa o token dele e renova se necessário.
+        Se 'user' for fornecido, usa o token atual dele. Não renova: quem renova é a rota
+        (decorators de decorator_util).
         """
         # Modo Genérico (Usado pelo BlogService, buscas deslogadas, etc)
         if not user:
@@ -123,13 +126,16 @@ class SpotifyService:
         if not user.access_token or not user.refresh_token:
             raise AuthenticationError("Usuário não possui credenciais do Spotify válidas.")
 
-        expires_at = user.token_expires_at or 0
-        now = int(time.time())
+        # Um cliente por uso: guardá-lo no processo deixaria os outros workers com o token vencido
+        return EscutasSpotify(auth=user.access_token)
 
-        if user.spotify_id not in SpotifyService._client_cache:
-            SpotifyService._client_cache[user.spotify_id] = EscutasSpotify(auth=user.access_token)
-
-        return SpotifyService._client_cache[user.spotify_id]
+    @staticmethod
+    def get_client_by_user_id(user_id: Optional[str]) -> Spotify:
+        """
+        get_client para os métodos cacheados, que só recebem o id do usuário.
+        Com user_id None, usa o modo genérico da aplicação.
+        """
+        return SpotifyService.get_client(SpotifyService._load_user(user_id) if user_id else None)
     
     @staticmethod
     def _extract_album_object(track_data) -> Optional[AlbumBase]:
@@ -147,8 +153,17 @@ class SpotifyService:
             name=album['name'],
             artist=", ".join([artist['name'] for artist in album['artists']]),
             cover_url=cover,
+            spotify_artist_id=album['artists'][0].get('id') if album['artists'] else None,
+            artists=[{"id": a['id'], "name": a['name']} for a in album['artists'] if a.get('id')],
             release_date=album['release_date']
         )
+
+    @staticmethod
+    def _extract_playback_artists(track) -> list:
+        """Artistas do álbum e da faixa, sem repetir."""
+        artists = (track.get('album') or {}).get('artists', []) + track.get('artists', [])
+        by_id = {a['id']: {'id': a['id'], 'name': a['name']} for a in artists if a.get('id')}
+        return list(by_id.values())
 
     @staticmethod
     def _load_user(user_id):
@@ -181,8 +196,10 @@ class SpotifyService:
 
             return CurrentPlaybackResponse(
                 is_playing=current['is_playing'],
+                track_id=track.get('id'),
                 track_name=track['name'],
-                album=SpotifyService._extract_album_object(track)
+                album=SpotifyService._extract_album_object(track),
+                artists=SpotifyService._extract_playback_artists(track)
             )
             
         except SpotifyException as e:
@@ -195,9 +212,19 @@ class SpotifyService:
         O método busca as últimas faixas tocadas (limit) e conta quantas vezes cada álbum aparece.
         Se um álbum tiver sido ouvido mais vezes do que o threshold, ele é sugerido ao usuário, 
         junto com a razão (quantas faixas do álbum foram ouvidas recentemente).
-            OBS. Álbuns de compilação e faixas locais são ignorados.
+            OBS. Álbuns de compilação, faixas locais e álbuns que o usuário já avaliou são ignorados.
         """
-        return SpotifyService._get_suggestions_cached(str(user.id), limit, threshold)
+        suggestions = SpotifyService._get_suggestions_cached(str(user.id), limit, threshold)
+        if not suggestions:
+            return []
+
+        # Fora do cache: só o histórico do Spotify pode ficar 10 minutos desatualizado
+        rows = db.session.query(AlbumReview.spotify_album_id).filter(
+            AlbumReview.user_id == user.id,
+            AlbumReview.spotify_album_id.in_([s.id for s in suggestions])
+        )
+        reviewed_ids = {album_id for (album_id,) in rows}
+        return [s for s in suggestions if s.id not in reviewed_ids]
 
     @staticmethod
     @cache.memoize(timeout=600)
@@ -256,7 +283,10 @@ class SpotifyService:
     def _get_user_top_artists_cached(user_id: str, limit=5, time_range='short_term'):
         user = SpotifyService._load_user(user_id)
         sp = SpotifyService.get_client(user)
-        results = sp.current_user_top_artists(limit=limit, time_range=time_range)
+        try:
+            results = sp.current_user_top_artists(limit=limit, time_range=time_range)
+        except SpotifyException as e:
+            raise SpotifyAPIError(f"Não foi possível buscar seus artistas mais ouvidos: {e.msg}")
         return results['items']
 
     @staticmethod
@@ -266,19 +296,18 @@ class SpotifyService:
         """
         if not artist_id:
             return []
-        return SpotifyService._get_artist_genres_cached(str(user.id), artist_id)
+        try:
+            return SpotifyService._get_artist_genres_cached(str(user.id), artist_id)
+        except Exception as e:
+            # Gênero é complementar: a falha não impede a review e não vai para o cache
+            current_app.logger.warning(f"[spotify_genres] falha ao buscar gêneros de {artist_id}: {e!r}")
+            return []
 
     @staticmethod
     @cache.memoize(timeout=172800)
     def _get_artist_genres_cached(user_id: str, artist_id: str) -> list:
-        user = SpotifyService._load_user(user_id)
-        sp = SpotifyService.get_client(user)
-        try:
-            artist_info = sp.artist(artist_id)
-            return artist_info.get('genres', [])
-        except Exception as e:
-            print(f"Erro ao buscar gêneros: {e}")
-            return []
+        sp = SpotifyService.get_client_by_user_id(user_id)
+        return sp.artist(artist_id).get('genres', [])
 
     @staticmethod
     def create_user_playlist(user, name: str, description: str, public: bool = True):
@@ -321,7 +350,44 @@ class SpotifyService:
             return False
 
     @staticmethod
+    def remove_tracks_from_playlist(user, playlist_id: str, track_uris: list):
+        """Tira faixas (URIs) de uma playlist do usuário (DELETE /playlists/{id}/items)."""
+        sp = SpotifyService.get_client(user)
+
+        try:
+            for i in range(0, len(track_uris), 100):
+                sp.playlist_remove_all_occurrences_of_items(playlist_id=playlist_id, items=track_uris[i:i + 100])
+            return True
+        except Exception as e:
+            current_app.logger.error(f"[spotify_playlist] erro ao tirar faixas da playlist={playlist_id}: {repr(e)}")
+            return False
+
+    @staticmethod
+    def restore_playlist(user, playlist_id: str):
+        """
+        Garante que a playlist está na biblioteca do usuário (PUT /me/library). No Spotify, apagar
+        é só deixar de seguir: ela continua existindo, e salvá-la de novo a traz de volta. O escopo
+        é o mesmo de criar; para saber se foi apagada seria preciso pedir playlist-read-private.
+        Devolve False se ela não existe mais, e None se não deu para saber.
+        """
+        sp = SpotifyService.get_client(user)
+
+        try:
+            sp.current_user_follow_playlist(playlist_id)
+            return True
+        except Exception as e:
+            if isinstance(e, SpotifyException) and e.http_status == 404:
+                return False
+            current_app.logger.error(f"[spotify_playlist] erro ao recuperar a playlist={playlist_id}: {repr(e)}")
+            return None
+
+    @staticmethod
     def maybe_refresh_token(user):
+        """
+        Renova o token do Spotify se estiver vencido ou perto disso.
+        401 (AuthenticationError) só quando o Spotify recusa o refresh token, porque o front
+        encerra a sessão no 401. Qualquer outra falha é temporária: SpotifyAPIError com 503.
+        """
         expires_at = user.token_expires_at or 0
         now = int(time.time())
 
@@ -349,8 +415,7 @@ class SpotifyService:
                 # Spotipy retorna None silenciosamente em falha — verifica explicitamente
                 if not new_token_info:
                     current_app.logger.error(
-                        f"[spotify_refresh] refresh retornou None para user={user.id} | "
-                        f"refresh_token={user.refresh_token[:10]}..."
+                        f"[spotify_refresh] refresh retornou None para user={user.id}"
                     )
                     raise AuthenticationError(
                         "Sessão do Spotify expirou e não pôde ser renovada."
@@ -358,7 +423,6 @@ class SpotifyService:
 
                 user.update_tokens(new_token_info)
                 db.session.commit()
-                SpotifyService._client_cache.pop(user.spotify_id, None)
 
                 current_app.logger.info(
                     f"[spotify_refresh] token renovado com sucesso para user={user.id} | "
@@ -374,6 +438,11 @@ class SpotifyService:
                 current_app.logger.error(
                     f"[spotify_refresh] exceção ao renovar token para user={user.id}: {repr(e)}"
                 )
-                raise AuthenticationError(
-                    "Sessão do Spotify expirou e não pôde ser renovada."
+                if isinstance(e, SpotifyOauthError) and e.error == 'invalid_grant':
+                    raise AuthenticationError(
+                        "Sessão do Spotify expirou e não pôde ser renovada."
+                    ) from e
+                raise SpotifyAPIError(
+                    "Não foi possível falar com o Spotify agora. Tente novamente em instantes.",
+                    status_code=503
                 ) from e

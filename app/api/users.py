@@ -2,7 +2,7 @@ from flask import Blueprint, request
 from pydantic import ValidationError
 from app.utils import success_response, require_auth, paginated_response, resolve_target_user 
 from app.models import UserPlatinum
-from app.services import UserService, ReviewService, StatsService, MetaService
+from app.services import BlogService, UserService, ReviewService, StatsService, MetaService
 from app.schemas import PlatinumTrophyOutput, UserStatsOutput
 from app.schemas.review import CalendarQuery, ReviewHistoryQuery
 from app.exceptions import BusinessRuleError, ResourceNotFoundError
@@ -19,7 +19,7 @@ def search_users(current_user):
         raise BusinessRuleError("Digite pelo menos 2 caracteres para buscar.")
     
     results = UserService.search_users(query)
-    data = [user.model_dump() for user in results]
+    data = [user.model_dump(mode='json') for user in results]
     
     return success_response(
         data=data,
@@ -30,13 +30,13 @@ def search_users(current_user):
 @require_auth
 def get_profile(current_user, user_param):
     """Pega dados públicos de um perfil ou do próprio usuário ('me')."""
-    target_id, _ = resolve_target_user(user_param, current_user)
+    target_id, req_user_id = resolve_target_user(user_param, current_user)
     
-    user = UserService.get_user_profile(target_id)
+    user = UserService.get_user_profile(target_id, request_user_id=req_user_id)
     if not user:
         raise ResourceNotFoundError("Usuário")
         
-    return success_response(data=user.model_dump())
+    return success_response(data=user.model_dump(mode='json'))
 
 @users_bp.route('/<string:user_param>/reviews', methods=['GET'])
 @require_auth
@@ -94,6 +94,18 @@ def get_user_platinums(current_user, user_param):
         message=f"Foram encontradas {len(data)} platinas."
     )
 
+@users_bp.route('/<string:user_param>/posts', methods=['GET'])
+@require_auth
+def get_user_posts(current_user, user_param):
+    """Posts publicados do usuário. Os rascunhos do dono ficam em /api/blog/my-posts."""
+    target_id, _ = resolve_target_user(user_param, current_user)
+    page = request.args.get('page', 1, type=int)
+    per_page = request.args.get('per_page', 10, type=int)
+
+    data = BlogService.list_published_by_user(target_id, page, per_page)
+
+    return success_response(data=data.model_dump(mode='json'), message="Posts listados com sucesso.")
+
 @users_bp.route('/<string:user_param>/stats', methods=['GET'])
 @require_auth
 def get_user_stats(current_user, user_param):
@@ -101,7 +113,7 @@ def get_user_stats(current_user, user_param):
     target_id, req_user_id = resolve_target_user(user_param, current_user)
 
     raw_stats = StatsService.get_user_stats(target_id, request_user_id=req_user_id)
-    data = UserStatsOutput.model_validate(raw_stats).model_dump()
+    data = UserStatsOutput.model_validate(raw_stats).model_dump(mode='json')
     
     return success_response(data=data, message="Estatísticas calculadas com sucesso.")
 

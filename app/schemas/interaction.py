@@ -1,5 +1,5 @@
 from pydantic import BaseModel, Field, UUID4
-from typing import Literal, List, Any
+from typing import Literal, List, Any, Optional
 
 TargetType = Literal['REVIEW', 'POST', 'COMMENT']
 
@@ -16,6 +16,7 @@ class PaginatedCommentResponse(BaseModel):
     per_page: int
     has_next: bool
     has_prev: bool
+    next_cursor: Optional[str] = None
 
 class VoteCreate(BaseModel):
     target_id: UUID4

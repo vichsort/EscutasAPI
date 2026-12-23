@@ -1,4 +1,6 @@
-from app.exceptions import AuthorizationError
+import uuid
+
+from app.exceptions import AuthorizationError, ResourceNotFoundError
 
 def resolve_target_user(user_param: str, current_user):
     """
@@ -19,4 +21,9 @@ def resolve_target_user(user_param: str, current_user):
     # ou None se for um visitante anônimo
     request_user_id = str(current_user.id) if current_user else None
     
-    return str(user_param), request_user_id
+    try:
+        target_user_id = str(uuid.UUID(user_param))
+    except ValueError:
+        raise ResourceNotFoundError("Usuário")
+
+    return target_user_id, request_user_id

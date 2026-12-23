@@ -74,6 +74,12 @@ USER_RANKS = {
     }
 }
 
+# Tamanho da coluna users.custom_display_name
+DISPLAY_NAME_MAX_LENGTH = 50
+
+# Tamanho da coluna monthly_meta.title
+MONTH_TITLE_MAX_LENGTH = 30
+
 # Modelos de título para os meses temáticos. O {genre} é um placeholder que é substituído
 # pelo gênero musical do mês, criando títulos envolventes e personalizados para cada edição 
 # temática. Esses modelos ajudam a criar uma identidade única para cada mês, incentivando a 
@@ -91,8 +97,36 @@ MONTH_TITLE_PRESETS = [
     "Explorando o {genre}",
     "Dias de {genre}",
     "Só {genre}",
-    "Intensivo de {genre}"
+    "Intensivo de {genre}",
     "{genre} on fire"
+]
+
+# Usados quando as reviews do mês não têm gênero: o {artist} é o artista com mais reviews no mês
+MONTH_TITLE_ARTIST_PRESETS = [
+    "Mês de {artist}",
+    "Só {artist}",
+    "Vibe {artist}",
+    "Era {artist}",
+    "Modo {artist}",
+    "Imersão em {artist}",
+    "Overdose de {artist}",
+    "{artist} sem parar",
+    "{artist} no repeat",
+    "{artist} on fire"
+]
+
+# Para quando nem gênero nem artista cabem no título
+MONTH_TITLE_DEFAULTS = [
+    "Mês de Descobertas",
+    "Fones no Talo",
+    "Trilha do Mês",
+    "Um Mês em Alto Volume",
+    "Só Mais um Disco",
+    "Do Lado A ao Lado B",
+    "Play Sem Pausa",
+    "Agulha no Disco",
+    "Ouvidos Bem Abertos",
+    "Sem Pular Faixa"
 ]
 
 # Palavras chave que são consumidas em utils/text_util.py para classificar ou 
@@ -117,31 +151,13 @@ IGNORED_CONTENT_REGEX = {
     ]
 }
 
-# Conteúdo do gerador de templates automático para o wrapped mensal do usuário. 
-# Ele é usado para criar um post em Markdown formatado, que é salvo como rascunho (DRAFT) 
-# no blog do usuário. O template é uma string com placeholders que são substituídos pelos dados 
-# calculados, como o nome do mês, total de reviews, média de avaliações, nome do melhor álbum, 
-# artista e URL da playlist. O resultado é um texto envolvente e personalizado que resume a 
-# experiência musical do usuário naquele mês, pronto para ser compartilhado com a comunidade.
-WRAPPED_MONTHLY_TEMPLATE = """
-Fala, galera! O mês de **{nome_mes}** acabou e está na hora de abrir os cofres do que rolou nos meus fones de ouvido. 
+# Termos que fazem uma faixa vir ignorada numa review nova (ver is_track_skippable)
+SKIPPABLE_TRACK_TERMS = list(dict.fromkeys(
+    IGNORED_CONTENT_REGEX["SKIPPABLE_TRACKS"] + IGNORED_CONTENT_REGEX["LIVE"] + IGNORED_CONTENT_REGEX["EDITIONS"]
+))
 
-Neste mês, eu mergulhei em **{total_reviews} álbuns diferentes**. Foi uma verdadeira montanha-russa sonora, e a minha média de avaliações ficou em **{average_rating} estrelas**. (Fui bonzinho ou carrasco? Fica aí o questionamento).
-
-### 🏆 O Álbum de Ouro
-De tudo que eu ouvi, teve uma obra que alugou um triplex na minha cabeça. O grande destaque de {nome_mes} vai para:
-> **{best_album_name}**, do(a) **{best_album_artist}** > *(Nota: {best_rating} / 5.0)*
-
-Se você não ouviu esse álbum ainda, faça um favor aos seus ouvidos e dê o play.
-
-### 🎧 A Trilha Sonora do Mês
-Como palavra não faz barulho, eu juntei as melhores faixas dos álbuns que receberam nota 4.0 ou mais e criei uma playlist exclusiva no Spotify com o creme de la creme do meu mês.
-
-👉 **[Clique aqui para ouvir a minha Playlist de {nome_mes}]({playlist_url})**
-
----
-*E vocês? O que não saiu do repeat no Spotify de vocês esse mês? Deixa aí nos comentários!*
-"""
+# Notas que existem no modo legado: os mesmos valores de LEGACY_OPTIONS, em review_constants.js do front
+LEGACY_SCORES = [10.0, 9.9, 9.5, 9.0, 8.5, 7.5, 6.5, 6.0, 4.5, 3.0, 0.0]
 
 # Bem autoexplicativo... São os meses do ano (uau) usado para o wrapped
 MESES = {

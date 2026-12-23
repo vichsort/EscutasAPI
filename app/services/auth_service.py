@@ -47,7 +47,7 @@ class AuthService:
         if not user:
             user = User(
                 spotify_id=spotify_id,
-                display_name=spotify_data.get('display_name')
+                spotify_display_name=spotify_data.get('display_name')
             )
             db.session.add(user)
 
@@ -55,11 +55,10 @@ class AuthService:
             user.spotify_account_id = account_id
 
         if user.spotify_id != spotify_id:
-            SpotifyService._client_cache.pop(user.spotify_id, None)
             user.spotify_id = spotify_id
 
-        # Atualiza o nome (caso o usuário tenha mudado no Spotify)
-        user.display_name = spotify_data.get('display_name')
+        # Atualiza o nome do Spotify; o escolhido nas configurações (custom_display_name) fica
+        user.spotify_display_name = spotify_data.get('display_name')
         
         # Captura a URL da imagem (pega a primeira da lista, se existir)
         images = spotify_data.get('images')

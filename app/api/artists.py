@@ -1,28 +1,14 @@
 from flask import Blueprint, request
+from app.extensions import limiter
 from app.utils import success_response, require_auth, ensure_spotify_token
 from app.services import ArtistService
-from app.schemas import PlatinumProgressOutput
 from app.exceptions import BusinessRuleError
 
 artists_bp = Blueprint('artists', __name__, url_prefix='/api/artists')
 
-@artists_bp.route('/<artist_id>/progress', methods=['GET'])
-@require_auth
-def get_platinum_progress(current_user, artist_id):
-    """
-    Calcula e retorna o progresso de Platina para o artista informado.
-    Uso: GET /api/artists/4xWY.../progress
-    """
-    progress_data = ArtistService.get_platinum_progress(current_user, artist_id)
-    data = PlatinumProgressOutput.model_validate(progress_data).model_dump()
-    
-    return success_response(
-        data=data,
-        message=f"Progresso da platina de {data['artist']['name']} calculado com sucesso."
-    )
-
 @artists_bp.route('/search', methods=['GET'])
 @require_auth
+@limiter.limit("60 per minute")
 @ensure_spotify_token
 def search_artists(current_user):
     """
@@ -45,6 +31,7 @@ def search_artists(current_user):
 
 @artists_bp.route('/<string:artist_id>/discography', methods=['GET'])
 @require_auth
+@ensure_spotify_token
 def get_artist_discography(current_user, artist_id):
     """
     A 'Página do Artista'.

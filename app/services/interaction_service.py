@@ -1,8 +1,17 @@
-from sqlalchemy import func
+import uuid
+from datetime import datetime, timezone
+from sqlalchemy import func, tuple_
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.orm import joinedload
 from app.extensions import db
 from app.schemas import PaginatedCommentResponse
-from app.models import Comment, Vote, AlbumReview,BlogPost
+from app.models import Comment, Vote, AlbumReview, BlogPost
+from app.models.interaction import vote_counts
+from app.serialization import iso_utc
 from app.exceptions import BusinessRuleError, ResourceNotFoundError
+
+# Nome do alvo na mensagem de erro, que o front mostra ao usuário
+TARGET_NAMES = {'REVIEW': 'Review', 'POST': 'Post', 'COMMENT': 'Comentário'}
 
 class InteractionService:
 
@@ -25,7 +34,7 @@ class InteractionService:
             raise BusinessRuleError("Tipo de alvo inválido. Use 'REVIEW', 'POST' ou 'COMMENT'.")
 
         if not target:
-            raise ResourceNotFoundError(f"O alvo ({target_type})")
+            raise ResourceNotFoundError(TARGET_NAMES[target_type])
 
         InteractionService._assert_visible(target, target_type, viewer_id)
         return target_type
@@ -36,7 +45,7 @@ class InteractionService:
             # A visibilidade do comentário é a do conteúdo onde ele foi feito.
             parent = InteractionService._get_target(target.target_id, target.target_type)
             if not parent:
-                raise ResourceNotFoundError("O alvo (COMMENT)")
+                raise ResourceNotFoundError(TARGET_NAMES['COMMENT'])
             InteractionService._assert_visible(parent, target.target_type, viewer_id)
             return
 
@@ -44,9 +53,9 @@ class InteractionService:
         if is_owner:
             return
         if target_type == 'REVIEW' and target.is_private:
-            raise ResourceNotFoundError("O alvo (REVIEW)")
+            raise ResourceNotFoundError(TARGET_NAMES['REVIEW'])
         if target_type == 'POST' and target.status != 'PUBLISHED':
-            raise ResourceNotFoundError("O alvo (POST)")
+            raise ResourceNotFoundError(TARGET_NAMES['POST'])
 
     @staticmethod
     def _get_target(target_id, target_type: str):
@@ -76,23 +85,52 @@ class InteractionService:
         return new_comment
 
     @staticmethod
-    def get_comments(target_id: str, target_type: str, page: int = 1, per_page: int = 10, viewer_id=None):
-        """Busca os comentários de forma paginada."""
+    def _parse_cursor(cursor: str):
+        """Data (em UTC, sem fuso, como no banco) e id do último comentário já entregue."""
+        try:
+            created_at, comment_id = cursor.split('|')
+            created_at = datetime.fromisoformat(created_at).astimezone(timezone.utc).replace(tzinfo=None)
+            return created_at, uuid.UUID(comment_id)
+        except (ValueError, OverflowError):
+            raise BusinessRuleError("Cursor de comentários inválido.")
+
+    @staticmethod
+    def get_comments(target_id: str, target_type: str, page: int = 1, per_page: int = 10, viewer_id=None, cursor=None):
+        """
+        Comentários do mais recente ao mais antigo.
+
+        O número da página desloca quando alguém comenta ou apaga entre uma busca e outra.
+        Para continuar a lista sem repetir nem pular, passe em `cursor` o next_cursor da
+        resposta anterior: `page` é ignorado, e `pages` conta só o que falta.
+        """
         valid_type = InteractionService._validate_target(target_id, target_type, viewer_id)
-        
-        paginacao = db.session.query(Comment).filter_by(
-            target_id=target_id, 
-            target_type=valid_type
-        ).order_by(Comment.created_at.desc()).paginate(page=page, per_page=per_page)
+        comments = Comment.query.filter_by(target_id=target_id, target_type=valid_type)
+
+        rest = comments
+        if cursor:
+            page = 1
+            rest = comments.filter(tuple_(Comment.created_at, Comment.id) < InteractionService._parse_cursor(cursor))
+
+        paginacao = rest.options(joinedload(Comment.author))\
+            .order_by(Comment.created_at.desc(), Comment.id.desc())\
+            .paginate(page=page, per_page=per_page, error_out=False)
+
+        next_cursor = None
+        if paginacao.has_next and paginacao.items:
+            last = paginacao.items[-1]
+            next_cursor = f"{iso_utc(last.created_at)}|{last.id}"
+
+        votes = InteractionService._count_votes('COMMENT', [c.id for c in paginacao.items], viewer_id)
 
         return PaginatedCommentResponse(
-            items=[c.to_dict() for c in paginacao.items],
-            total=paginacao.total,
+            items=[c.to_dict(votes.get(c.id)) for c in paginacao.items],
+            total=comments.count() if cursor else paginacao.total,
             page=paginacao.page,
             pages=paginacao.pages,
             per_page=paginacao.per_page,
             has_next=paginacao.has_next,
-            has_prev=paginacao.has_prev
+            has_prev=paginacao.has_prev,
+            next_cursor=next_cursor
         )
 
     @staticmethod
@@ -100,11 +138,33 @@ class InteractionService:
         """Deleta um comentário (Apenas o autor pode deletar)."""
         comment = Comment.query.filter_by(id=comment_id, user_id=user_id).first()
         if not comment:
-            raise ResourceNotFoundError("Comentário não encontrado ou você não tem permissão para apagá-lo.")
-        
+            raise ResourceNotFoundError("Comentário")
+
+        InteractionService.delete_for_target('COMMENT', comment.id)
         db.session.delete(comment)
         db.session.commit()
         return True
+
+    @staticmethod
+    def delete_for_target(target_type: str, target_id):
+        """
+        Apaga os comentários e votos de um alvo que vai ser excluído, e os votos desses
+        comentários: target_id não tem chave estrangeira, então o banco não faz isso.
+        Não faz commit: entra na mesma transação da exclusão do alvo.
+        """
+        InteractionService.delete_for_targets(target_type, [target_id])
+
+    @staticmethod
+    def delete_for_targets(target_type: str, target_ids):
+        """O mesmo que delete_for_target para vários alvos: uma lista de ids ou um select deles."""
+        comments = Comment.query.filter(Comment.target_type == target_type, Comment.target_id.in_(target_ids))
+        Vote.query.filter(
+            Vote.target_type == 'COMMENT',
+            Vote.target_id.in_(comments.with_entities(Comment.id))
+        ).delete(synchronize_session=False)
+        comments.delete(synchronize_session=False)
+        Vote.query.filter(Vote.target_type == target_type, Vote.target_id.in_(target_ids))\
+            .delete(synchronize_session=False)
 
     @staticmethod
     def toggle_vote(user_id: str, target_id: str, target_type: str, value: int):
@@ -123,7 +183,7 @@ class InteractionService:
             user_id=user_id, 
             target_id=target_id, 
             target_type=valid_type
-        ).first()
+        ).with_for_update().first()
 
         action_result = "added"
 
@@ -137,14 +197,13 @@ class InteractionService:
                 vote.value = value
                 action_result = "updated"
         else:
-            # Não existia voto, cria um novo
-            new_vote = Vote(
-                user_id=user_id,
-                target_id=target_id,
-                target_type=valid_type,
-                value=value
+            # Não existia voto, cria um novo. Num clique duplo, a outra requisição pode ter
+            # gravado o dela depois da leitura acima: fica um voto só, com o valor desta.
+            db.session.execute(
+                insert(Vote)
+                .values(user_id=user_id, target_id=target_id, target_type=valid_type, value=value)
+                .on_conflict_do_update(constraint='uix_user_interaction_vote', set_={'value': value})
             )
-            db.session.add(new_vote)
 
         db.session.commit()
         return action_result
@@ -152,30 +211,27 @@ class InteractionService:
     @staticmethod
     def get_vote_counts(target_id: str, target_type: str, viewer_id=None):
         """
-        Calcula rapidamente o total de Upvotes, Downvotes e o Saldo (Score).
+        Totais de votos, saldo (score) e o voto de quem pede: 1, -1 ou None (sem voto ou sem login).
         """
         valid_type = InteractionService._validate_target(target_id, target_type, viewer_id)
-        
-        # Usamos o banco para somar tudo de uma vez
-        votes = db.session.query(
-            Vote.value, 
-            func.count(Vote.id)
-        ).filter_by(
-            target_id=target_id, 
-            target_type=valid_type
-        ).group_by(Vote.value).all()
 
-        upvotes = 0
-        downvotes = 0
+        target_id = uuid.UUID(str(target_id))
+        return InteractionService._count_votes(valid_type, [target_id], viewer_id).get(target_id) or vote_counts()
 
-        for val, count in votes:
-            if val == 1:
-                upvotes = count
-            elif val == -1:
-                downvotes = count
+    @staticmethod
+    def _count_votes(target_type: str, target_ids: list, viewer_id=None) -> dict:
+        """
+        {id: votos} de vários alvos do mesmo tipo, em uma consulta só. Quem não tem voto fica de fora.
+        Não confere a visibilidade: quem chama já validou os alvos.
+        """
+        if not target_ids:
+            return {}
 
-        return {
-            "upvotes": upvotes,
-            "downvotes": downvotes,
-            "score": upvotes - downvotes
-        }
+        rows = db.session.query(
+            Vote.target_id,
+            func.count().filter(Vote.value == 1),
+            func.count().filter(Vote.value == -1),
+            func.max(Vote.value).filter(Vote.user_id == viewer_id)
+        ).filter(Vote.target_type == target_type, Vote.target_id.in_(target_ids)).group_by(Vote.target_id)
+
+        return {target_id: vote_counts(*counts) for target_id, *counts in rows}

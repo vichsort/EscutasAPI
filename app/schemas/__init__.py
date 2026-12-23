@@ -1,22 +1,28 @@
-from .album import AlbumBase, AlbumFull, CurationVoteInput, TrackBase, CustomAlbumCreate, CustomAlbumOutput, CustomAlbumTrackCreate, CustomAlbumTrackOutput
-from .artist import ArtistSummary, PlatinumStats, DiscographyItem, PlatinumProgressOutput, PlatinumTrophyOutput
+from .album import AlbumBase, AlbumCuration, ArtistRef, AlbumFull, AlbumSummary, CurationVoteInput, TrackBase, CustomAlbumCreate, CustomAlbumOutput, CustomAlbumTrackCreate, CustomAlbumTrackOutput
+from .artist import PlatinumTrophyOutput
 from .blog import AuthorSummary, BlogPostDetail, BlogPostList, PostUpdate, PostCreate, MentionBase, MentionResponse, PaginatedBlogPostResponse
 from .interaction import CommentCreate, PaginatedCommentResponse, VoteCreate
-from .review import TrackInput, AlbumInput, ReviewCreate, TrackOutput, ReviewSummary, ReviewFull, ReviewUpdate, TrackUpdate, CalendarQuery, ReviewHistoryQuery
+from .review import TrackInput, AlbumInput, ReviewCreate, TrackOutput, ReviewSummary, ReviewFull, ReviewUpdate, TrackUpdate, CalendarQuery, ReviewHistoryQuery, AlbumReviewsQuery
 from .search import SearchResult
 from .spotify import CurrentPlaybackResponse, SuggestionResponse
-from .user import UserPublic, UserProfile, StatsOverview, TopArtistStat, UserStatsOutput
+from .user import AccountDelete, AccountOutput, AccountUpdate, UserPublic, UserProfile, UserSettings, UserSettingsOutput, UserSettingsUpdate, StatsOverview, TopArtistStat, UserStatsOutput
+from .wrapped import WrappedInput, WrappedOutput
 
 __all__ = [
+    'AccountDelete',
+    'AccountOutput',
+    'AccountUpdate',
     'AlbumBase',
+    'AlbumCuration',
+    'ArtistRef',
     'AlbumFull',
+    'AlbumSummary',
     'TrackBase',
     'CustomAlbumCreate',
     'CustomAlbumOutput',
     'CustomAlbumTrackCreate',
     'CustomAlbumTrackOutput',
     'AlbumInput',
-    'ArtistSummary',
     'AuthorSummary',
     'BlogPostDetail',
     'BlogPostList',
@@ -27,9 +33,6 @@ __all__ = [
     'CommentCreate',
     'CurrentPlaybackResponse',
     'CurationVoteInput',
-    'DiscographyItem',
-    'PlatinumProgressOutput',
-    'PlatinumStats',
     'PlatinumTrophyOutput',
     'PostCreate',
     'PostUpdate',
@@ -42,6 +45,9 @@ __all__ = [
     'TrackOutput',
     'UserProfile',
     'UserPublic',
+    'UserSettings',
+    'UserSettingsOutput',
+    'UserSettingsUpdate',
     'StatsOverview',
     'TopArtistStat',
     'TrackUpdate',
@@ -49,5 +55,8 @@ __all__ = [
     'UserStatsOutput',
     'VoteCreate',
     'CalendarQuery', 
-    'ReviewHistoryQuery'
+    'ReviewHistoryQuery',
+    'AlbumReviewsQuery',
+    'WrappedInput',
+    'WrappedOutput'
 ]

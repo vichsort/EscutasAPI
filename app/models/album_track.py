@@ -9,6 +9,7 @@ class AlbumTrack(db.Model):
     spotify_track_id = db.Column(db.String(100), nullable=False, index=True)
     album_spotify_id = db.Column(db.String(100), db.ForeignKey('albums.spotify_album_id'), nullable=False, index=True)
     name = db.Column(db.String(300), nullable=False)
+    disc_number = db.Column(db.Integer, nullable=True)  # nulo: não se sabe
     track_number = db.Column(db.Integer, nullable=False)
     duration_ms = db.Column(db.Integer, nullable=True)
     preview_url = db.Column(db.String(500), nullable=True)
