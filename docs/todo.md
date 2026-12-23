@@ -7,26 +7,11 @@ Só o que falta fazer. O que já foi feito está no histórico do git, na branch
 - [ ] Rodar `SHOW timezone` no banco. Se não for UTC, as datas já gravadas precisam de conversão.
 - [ ] Subir a API e o front juntos: o formato das respostas mudou.
 - [ ] Configurar `REDIS_URL` se houver mais de um worker; sem ela, cada processo tem o próprio cache e o próprio limite de requisições.
-- [ ] Configurar `ProxyFix` se a API ficar atrás de proxy; sem ele, todos dividem a mesma cota de login.
-- [ ] Se usar PgBouncer, conferir se ele aceita o parâmetro `options` da conexão (`SQLALCHEMY_ENGINE_OPTIONS`, em `config.py`).
+- [ ] Se a API ficar atrás de proxy, definir `TRUSTED_PROXY_COUNT` com a quantidade exata de proxies; com 0 (padrão), todos dividem a mesma cota de login.
+- [ ] Se o PgBouncer não aceitar o parâmetro `options` da conexão, definir `DATABASE_DISABLE_OPTIONS=true`.
+- [ ] Rodar `flask db upgrade`: há migrações novas.
 
-## Funções prontas sem tela
+## Blog: próximas etapas
 
-Código pronto que nenhuma tela usa: comece por ele.
-
-| Função | API | Front |
-|---|---|---|
-| Sugestões de álbuns para platinar | `GET /api/me/suggestions/platinums` | nada |
-| Criar álbum que não está no Spotify | `POST /api/albums/custom` | nada |
-| Voto de curadoria | `POST /api/albums/<id>/curate` | `submitCuration`, em `albums_store.js` |
-| Progresso de platina de um artista | `GET /api/artists/<id>/progress` | `fetchPlatinumProgress`, em `artists_store.js` |
-| Escrever ou gerar o título do mês | `POST /api/me/monthly-title` e `/generate` | `updateMonthlyTitle` e `generateTitle`, em `me_store.js` |
-| Voto em comentário | `POST /api/interactions/vote` com `COMMENT` | nada; a lista de comentários precisa trazer os votos, para não haver uma requisição por comentário |
-| Mostrar o título do mês | `GET /api/users/<id>/monthly-title` | já é buscado ao abrir o perfil, mas não aparece |
-
-Só no front, sem uso: `search_store.js`, `toggleViewMode` em `preferences_store.js`, `components/review/DraftConflictModal.vue`, `components/review/ReviewsList.vue` e `components/ui/BaseCard.vue`.
-
-## Problemas conhecidos
-
-- [ ] O voto de curadoria não recalcula as platinas na hora; resolver quando houver tela para ele.
-- [ ] `VITE_APP_NAME` está no `.env.example` do front, mas nenhum código lê.
+- [ ] **Fluxo:** rascunho abre direto no editor; post publicado ganha "Atualizar" e "Voltar para rascunho" (`handleTogglePublish`, em `useBlogPost.js`, não tem botão); cards com título em duas linhas e um trecho do texto.
+- [ ] **Ligar aos discos:** "Escrever sobre este disco" no álbum e na review, com capa e menção preenchidas, e "Posts sobre este disco" na página do álbum (`GET /api/blog?album_id=` já existe).
