@@ -14,12 +14,6 @@ Só o que falta fazer. O que já foi feito está no histórico do git, na branch
 
 Em ordem sugerida. "Já existe" é código pronto que nenhuma tela usa: comece por ele.
 
-### 3. Explorar
-
-- [ ] Tela com em alta, hall da fama, feed e top avaliadores. Já existe: `explore_store.js` e as rotas `GET /api/explore/trending`, `/hall-of-fame`, `/feed` e `/top-reviewers`.
-- [ ] Álbuns aclamados que o usuário ainda não avaliou. Já existe só na API: `GET /api/explore/bubble`.
-- [ ] Resolver o nome no menu: "Explorar" hoje é a tela de busca (`/search`).
-
 ### 4. Posts públicos
 
 - [ ] Lista de posts da comunidade; `/blog` só mostra os do próprio usuário. Já existe: `GET /api/blog` e `fetchPosts` em `blog_store.js`.

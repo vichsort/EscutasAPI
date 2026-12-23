@@ -5,7 +5,7 @@ from spotipy.exceptions import SpotifyException
 from app.services.curation_service import CurationService
 from app.services.spotify_service import SpotifyService
 from app.services.spotify_sync_service import SpotifySyncService
-from app.models import Album, AlbumTrack
+from app.models import Album, AlbumReview, AlbumTrack, CustomAlbum
 from app.exceptions import SpotifyAPIError, ResourceNotFoundError
 from app.utils import is_canonical_album, is_track_skippable, clean_album_title
 
@@ -97,6 +97,36 @@ class AlbumService:
             spotify_artist_id=album.artist_spotify_id,
             release_date=album.release_date
         )
+
+    @staticmethod
+    def get_public_summaries(album_ids: list) -> dict:
+        """
+        {id: AlbumSummary} para as listas da comunidade, com os mesmos dados que a página do álbum
+        mostra ao visitante: o cadastro ou, sem ele, a review pública mais antiga.
+        """
+        catalog = Album.query.filter(Album.spotify_album_id.in_(album_ids)).all()
+        custom = CustomAlbum.query.filter(
+            db.func.concat('custom:', CustomAlbum.id).in_(album_ids)
+        ).all() if any(album_id.startswith('custom:') for album_id in album_ids) else []
+        summaries = {
+            album.spotify_album_id: AlbumSummary(
+                id=album.spotify_album_id, name=album.name, artist=album.artist_name, cover_url=album.cover_url
+            ) for album in [*catalog, *custom]
+        }
+
+        missing = [album_id for album_id in album_ids if album_id not in summaries]
+        reviews = AlbumReview.query.filter(
+            AlbumReview.spotify_album_id.in_(missing), AlbumReview.is_private == False
+        ).distinct(AlbumReview.spotify_album_id).order_by(
+            AlbumReview.spotify_album_id, AlbumReview.created_at, AlbumReview.id
+        ).all() if missing else []
+        for review in reviews:
+            summaries[review.spotify_album_id] = AlbumSummary(
+                id=review.spotify_album_id, name=review.album_name,
+                artist=review.artist_name, cover_url=review.cover_url
+            )
+
+        return summaries
 
     @staticmethod
     @cache.memoize(timeout=604800)

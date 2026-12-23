@@ -4,7 +4,7 @@ from .text_util import clean_album_title, is_canonical_album, is_track_skippable
 from .html_util import sanitize_post_html
 from .viewer_util import optional_viewer_id
 from .user_util import resolve_target_user
-from .stats_util import count_user_reviews, count_user_platinums, calculate_average_score, get_tier_distribution, get_top_artists, get_community_bubble, get_user_review_dates, get_monthly_summary
+from .stats_util import count_user_reviews, count_user_platinums, calculate_average_score, get_tier_distribution, get_top_artists, community_average, get_community_bubble, get_user_review_dates, get_monthly_summary
 from .title_builder import generate_monthly_title
 from .mention_util import sync_post_mentions
 from .wrapped_util import generate_monthly_post_content
@@ -30,6 +30,7 @@ __all__ = [
     'calculate_average_score', 
     'get_tier_distribution', 
     'get_top_artists',
+    'community_average',
     'get_community_bubble',
     'get_user_review_dates',
     'generate_monthly_title',

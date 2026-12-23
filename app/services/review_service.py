@@ -13,6 +13,7 @@ from app.services.album_service import AlbumService
 from app.services.artist_service import ArtistService
 from app.services.explore_service import ExploreService
 from app.utils.cache_util import get_user_cache_version, bump_user_cache_version
+from app.utils import community_average
 from app.utils.date_util import in_brasilia_month, to_brasilia
 
 # Namespace da versão de cache das leituras que mudam quando o usuário escreve uma review
@@ -78,6 +79,8 @@ class ReviewService:
         review.update_stats()
         db.session.commit()
         bump_user_cache_version(user.id, REVIEWS_CACHE)
+        if not review.is_private:
+            ExploreService.invalidate_public_reviews()
 
         StatsService.calculate_and_update_streak(user.id)
         ReviewService._refresh_medal(user, final_album_id)
@@ -178,7 +181,7 @@ class ReviewService:
 
         db.session.commit()
         bump_user_cache_version(user.id, REVIEWS_CACHE)
-        if was_public and review.is_private:
+        if was_public or not review.is_private:
             ExploreService.invalidate_public_reviews()
 
         return review
@@ -337,6 +340,6 @@ class ReviewService:
     @staticmethod
     def _community_score(album_id):
         """Só as reviews públicas, para todos verem a mesma média. Sem nenhuma, a média é None."""
-        average, count = db.session.query(func.avg(AlbumReview.average_score), func.count(AlbumReview.id))\
+        average, count = db.session.query(community_average(), func.count(AlbumReview.id))\
             .filter(AlbumReview.spotify_album_id == album_id, AlbumReview.is_private == False).one()
-        return {"average_score": None if average is None else round(average, 1), "review_count": count}
+        return {"average_score": None if average is None else float(average), "review_count": count}

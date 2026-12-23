@@ -1,4 +1,6 @@
 """Comentários, votos, explorar e o que é privado."""
+import re
+
 import pytest
 
 from tests.contract.contrato import assert_contrato, assert_iso_datetime, assert_numero, dados_da
@@ -77,6 +79,8 @@ def test_feed_global(api, criar_review):
         "id": str,
         "user_id": str,
         "author": {"id": str, "display_name": str, "avatar_url": str},
+        "spotify_album_id": str,
+        "review_text": str,
         "album_name": str,
         "artist_name": str,
         "cover_url": str,
@@ -95,6 +99,35 @@ def test_top_avaliadores(api, criar_review):
         "avatar_url": str,
         "review_count": int,
     }])
+
+
+def test_aclamados_que_faltam_avaliar(api, criar_review, como_outro):
+    criar_review(nota=10.0)
+
+    assert_contrato(dados_da(api.get("/api/explore/bubble", headers=como_outro)), [{
+        "id": str, "name": str, "artist": str, "cover_url": str, "reason": str,
+    }])
+
+
+def _ler_do_front(front_src, caminho):
+    return (front_src / caminho).read_text(encoding="utf-8")
+
+
+def test_front_chama_todas_as_rotas_do_explorar(app, front_src):
+    chamadas = set(re.findall(r"api\.get\('(/explore/[\w-]+)'\)", _ler_do_front(front_src, "services/explore_service.js")))
+
+    assert chamadas == {r.rule.removeprefix("/api") for r in app.url_map.iter_rules() if r.rule.startswith("/api/explore/")}
+
+
+def test_explorar_e_busca_sao_telas_separadas_e_abertas(front_src):
+    rotas = _ler_do_front(front_src, "router/index.js")
+    for nome, caminho in {"explore": "/explore", "search": "/search"}.items():
+        linha = next((linha for linha in rotas.splitlines() if f"path: '{caminho}'," in linha), "")
+        assert f"name: '{nome}'" in linha
+        assert "requiresAuth" not in linha
+
+    menu = dict(re.findall(r"name: '([^']+)',\s*to: '([^']+)'", _ler_do_front(front_src, "constants/link_constants.js")))
+    assert (menu.get("Explorar"), menu.get("Buscar")) == ("/explore", "/search")
 
 
 @pytest.mark.parametrize("rota", ["/api/explore/feed", "/api/explore/trending"])

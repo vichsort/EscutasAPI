@@ -1,4 +1,4 @@
-from sqlalchemy import func, desc
+from sqlalchemy import Numeric, cast, func, desc
 from app.models import AlbumReview, UserPlatinum
 from app.extensions import db
 from app.constants import TIER_THRESHOLDS
@@ -157,33 +157,31 @@ def _best_track_ids(reviews: list) -> list:
 
     return list(dict.fromkeys(track_ids))
 
+# nota da comunidade: página do álbum e explorar
+def community_average():
+    """
+    Expressão SQL da média de um álbum. É a única conta dela: o álbum tem a mesma nota, e o
+    mesmo tier, em todas as telas. Uma casa, como a nota de cada review. Em Numeric, porque a
+    soma em ponto flutuante depende da ordem das linhas e mudaria a última casa.
+    """
+    return func.round(func.avg(cast(AlbumReview.average_score, Numeric)), 1)
+
 # para o explore/bubble
 def get_community_bubble(user_id: str, db_session, limit: int = 5):
     """
-    Retorna os álbuns mais aclamados pela comunidade (Tier S) 
-    que o usuário ainda NÃO avaliou.
+    Retorna (id do álbum, pessoas) dos álbuns que mais gente avaliou como Tier S
+    e que o usuário ainda NÃO avaliou.
     """
-    # Subquery: IDs dos álbuns que o utilizador JÁ avaliou
     reviewed_ids = db_session.query(AlbumReview.spotify_album_id).filter(
         AlbumReview.user_id == user_id
-    ).subquery()
+    )
 
-    # Busca álbuns Tier S na comunidade que não estão na subquery
-    bubble_query = db_session.query(
-        AlbumReview.spotify_album_id,
-        AlbumReview.album_name,
-        AlbumReview.artist_name,
-        AlbumReview.cover_url,
-        func.count(AlbumReview.id).label('total_votes')
-    ).filter(
+    # Quem avaliou o mesmo álbum mais de uma vez conta como uma pessoa só
+    fans = func.count(AlbumReview.user_id.distinct()).label('fans')
+
+    return db_session.query(AlbumReview.spotify_album_id, fans).filter(
         AlbumReview.tier == 'S',
         AlbumReview.is_private == False,
         AlbumReview.spotify_album_id.not_in(reviewed_ids)
-    ).group_by(
-        AlbumReview.spotify_album_id, 
-        AlbumReview.album_name, 
-        AlbumReview.artist_name, 
-        AlbumReview.cover_url
-    ).order_by(desc('total_votes')).limit(limit).all()
-
-    return bubble_query
+    ).group_by(AlbumReview.spotify_album_id)\
+        .order_by(fans.desc(), AlbumReview.spotify_album_id).limit(limit).all()
