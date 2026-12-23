@@ -20,7 +20,7 @@ class PostCreate(BaseModel):
     title: str = Field(..., min_length=5, max_length=255)
     content: str
     summary: Optional[str] = Field(None, max_length=500)
-    cover_image_url: Optional[str] = None
+    cover_image_url: Optional[str] = Field(None, max_length=500)
     slug: Optional[str] = Field(None, min_length=5, max_length=255)
     mentions: List[MentionBase] = Field(default_factory=list)
 
@@ -36,7 +36,7 @@ class PostUpdate(BaseModel):
     title: str = Field(None, min_length=5, max_length=255)
     summary: Optional[str] = Field(None, max_length=500)
     content: str = None
-    cover_image_url: Optional[str] = None
+    cover_image_url: Optional[str] = Field(None, max_length=500)
     status: Literal['DRAFT', 'PUBLISHED'] = None
     mentions: Optional[List[MentionBase]] = None
 

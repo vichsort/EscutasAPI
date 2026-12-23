@@ -92,10 +92,11 @@ def remove_curation_vote(current_user, spotify_id):
 
 @albums_bp.route('/custom', methods=['POST'])
 @require_auth
+@limiter.limit("30 per minute")
 def create_custom_album(current_user):
     """
     Cria um álbum customizado com base nos dados fornecidos pelo usuário.
-    O payload deve conter nome, artista, cover_url e uma lista de faixas
+    O payload deve conter nome, artista e pelo menos uma faixa; a cover_url é opcional.
     """
     payload = CustomAlbumCreate.model_validate(request.json)
     album = CustomAlbumService.create_custom_album(current_user, payload)

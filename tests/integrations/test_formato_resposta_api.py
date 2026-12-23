@@ -84,7 +84,9 @@ def test_datas_fora_do_contrato_tambem_tem_fuso(api, user_mock, test_db):
     test_db.session.commit()
 
     platina = api.get("/api/users/me/platinums").get_json()["data"][0]
-    custom = api.post("/api/albums/custom", json={"name": "Demo", "artist_name": "Eu"}).get_json()["data"]
+    custom = api.post("/api/albums/custom", json={
+        "name": "Demo", "artist_name": "Eu", "tracks": [{"name": "Faixa", "track_number": 1}]
+    }).get_json()["data"]
 
     assert _tem_fuso(platina["achieved_at"])
     assert _tem_fuso(custom["created_at"])

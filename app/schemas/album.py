@@ -1,5 +1,5 @@
-from pydantic import BaseModel, ConfigDict, field_validator
-from typing import List, Optional
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
+from typing import Annotated, List, Optional
 from app.serialization import UtcDatetime
 
 class TrackBase(BaseModel):
@@ -55,10 +55,20 @@ class AlbumSummary(BaseModel):
 class CurationVoteInput(BaseModel):
     is_canonical: bool
 
+def _required_text(max_length: int):
+    """Texto sem espaços nas pontas, que não pode ficar vazio."""
+    return Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=max_length)]
+
+# custom_albums aceita 300 no nome do álbum e da faixa, mas a review copia os dois para colunas de 255
+CustomName = _required_text(255)
+CustomArtistName = _required_text(200)
+
+MAX_CUSTOM_TRACKS = 500
+
 class CustomAlbumTrackCreate(BaseModel):
-    name: str
-    track_number: int
-    duration_ms: Optional[int] = None
+    name: CustomName
+    track_number: int = Field(ge=1, le=MAX_CUSTOM_TRACKS)
+    duration_ms: Optional[int] = Field(None, ge=0, le=24 * 60 * 60 * 1000)
 
 class CustomAlbumTrackOutput(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -74,14 +84,22 @@ class CustomAlbumTrackOutput(BaseModel):
         return str(v)
 
 class CustomAlbumCreate(BaseModel):
-    name: str
-    artist_name: str
-    cover_url: Optional[str] = None
-    tracks: List[CustomAlbumTrackCreate] = []
+    name: CustomName
+    artist_name: CustomArtistName
+    cover_url: Optional[str] = Field(None, max_length=500)
+    tracks: List[CustomAlbumTrackCreate] = Field(min_length=1, max_length=MAX_CUSTOM_TRACKS)
+
+    @field_validator('tracks')
+    @classmethod
+    def validate_track_numbers(cls, v):
+        if len({track.track_number for track in v}) != len(v):
+            raise ValueError('Cada faixa precisa ter um número diferente.')
+        return v
 
     @field_validator('cover_url')
     @classmethod
     def validate_cover_url(cls, v):
+        v = (v or '').strip() or None
         if v and not v.startswith(('https://', 'http://')):
             raise ValueError('cover_url deve ser uma URL válida.')
         return v

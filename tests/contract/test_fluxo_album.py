@@ -72,3 +72,32 @@ def test_pagina_do_album_nao_exige_login(front_src):
 
     assert "name: 'album'" in linha
     assert "requiresAuth" not in linha
+
+
+def test_criar_album_fora_do_spotify(api, front_src):
+    # CreateAlbumView.vue: depois de criar, abre a avaliação pelo spotify_album_id
+    payload = {
+        "name": "Demo", "artist_name": "Garagem", "cover_url": None,
+        "tracks": [{"name": "Um", "track_number": 1, "duration_ms": None}],
+    }
+
+    criado = dados_da(api.post("/api/albums/custom", json=payload), status=201)
+
+    assert_contrato(criado, {"spotify_album_id": str})
+    tela = (front_src / "views" / "albums" / "CreateAlbumView.vue").read_text(encoding="utf-8")
+    assert "spotify_album_id" in tela
+    rotas = (front_src / "router" / "index.js").read_text(encoding="utf-8")
+    linha = next(linha for linha in rotas.splitlines() if "path: '/albums/new'," in linha)
+    assert "requiresAuth: true" in linha
+
+
+def test_voto_de_curadoria(api):
+    # albums_store.js (submitCuration): a resposta substitui `curation` e `is_canonical` do álbum na tela
+    api.get("/api/albums/alb1")
+    curadoria = {"is_canonical": bool, "counts_for_platinum": bool, "votes_for": int, "votes_against": int}
+
+    votado = dados_da(api.post("/api/albums/alb1/curate", json={"is_canonical": False}))
+    assert_contrato(votado, {**curadoria, "my_vote": bool})
+    retirado = dados_da(api.delete("/api/albums/alb1/curate"))
+    assert_contrato(retirado, {**curadoria, "my_vote": type(None)})
+    assert dados_da(api.get("/api/albums/alb1"))["curation"] == retirado
