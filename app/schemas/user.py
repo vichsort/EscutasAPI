@@ -1,5 +1,8 @@
-from pydantic import BaseModel, UUID4, Field, ConfigDict
+import unicodedata
+from pydantic import BaseModel, UUID4, Field, ConfigDict, field_validator
 from typing import Optional, Dict, List
+from app.constants import DISPLAY_NAME_MAX_LENGTH
+from app.exceptions import BusinessRuleError
 from app.schemas.review import RatingMode
 from app.serialization import UtcDatetime
 
@@ -33,6 +36,36 @@ class UserSettingsUpdate(BaseModel):
     """Só muda o que vier; null não é aceito."""
     default_rating_mode: RatingMode = None
     default_review_private: bool = None
+
+class AccountOutput(BaseModel):
+    """Só para o próprio usuário."""
+    model_config = ConfigDict(from_attributes=True)
+    display_name: Optional[str] = None  # o que aparece para todos
+    custom_display_name: Optional[str] = None
+    spotify_display_name: Optional[str] = None
+    delete_confirmation: str  # o que digitar para excluir a conta
+
+class AccountUpdate(BaseModel):
+    custom_display_name: Optional[str]
+
+    @field_validator('custom_display_name')
+    @classmethod
+    def clean_name(cls, value):
+        """Texto puro numa linha só; vazio vira None. O erro vai como mensagem: a tela o mostra."""
+        name = ' '.join((value or '').split())
+        if not name:
+            return None
+        if len(name) > DISPLAY_NAME_MAX_LENGTH:
+            raise BusinessRuleError(f"O nome pode ter até {DISPLAY_NAME_MAX_LENGTH} caracteres.")
+        # Controles e caracteres invisíveis, que embaralham o texto em volta. O U+200D junta emojis
+        if any(unicodedata.category(c) in ('Cc', 'Cf', 'Co', 'Cs') and c != '\u200d' for c in name):
+            raise BusinessRuleError("O nome tem um caractere que não pode ser usado.")
+        if not any(unicodedata.category(c)[0] in 'LNPS' for c in name):
+            raise BusinessRuleError("O nome precisa ter algum caractere visível.")
+        return name
+
+class AccountDelete(BaseModel):
+    confirmation: str
 
 class StatsOverview(BaseModel):
     total_reviews: int

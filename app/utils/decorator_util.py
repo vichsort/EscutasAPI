@@ -3,7 +3,7 @@ from functools import wraps
 from flask import current_app
 from flask_jwt_extended import verify_jwt_in_request, get_jwt_identity
 from app.models import User
-from app.exceptions import ResourceNotFoundError, AuthenticationError, SpotifyAPIError
+from app.exceptions import AuthenticationError, SpotifyAPIError
 
 def require_auth(f):
     """
@@ -21,7 +21,8 @@ def require_auth(f):
 
         current_user = db.session.get(User, user_id)
         if not current_user:
-            raise ResourceNotFoundError("Usuário")
+            # Conta excluída: o token ainda não venceu, mas a sessão acabou
+            raise AuthenticationError("Sua conta não existe mais. Entre de novo para criar outra.")
 
         return f(current_user, *args, **kwargs)
     return decorated

@@ -1,3 +1,4 @@
+from .account_service import AccountService
 from .album_service import AlbumService
 from .artist_service import ArtistService
 from .auth_service import AuthService
@@ -15,6 +16,7 @@ from .user_service import UserService
 from .wrapped_service import WrappedService
 
 __all__ = [
+    'AccountService',
     'AlbumService',
     'ArtistService',
     'AuthService',

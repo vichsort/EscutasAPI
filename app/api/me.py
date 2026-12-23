@@ -1,7 +1,8 @@
 from flask import Blueprint, request
 from app.utils import success_response, require_auth, ensure_spotify_token
-from app.schemas import UserSettingsOutput, UserSettingsUpdate
-from app.services import SpotifyService, MetaService, StatsService, UserService
+from app.extensions import limiter
+from app.schemas import AccountDelete, AccountOutput, AccountUpdate, UserSettingsOutput, UserSettingsUpdate
+from app.services import AccountService, SpotifyService, MetaService, StatsService, UserService
 from app.exceptions import BusinessRuleError
 
 me_bp = Blueprint('me', __name__, url_prefix='/api/me')
@@ -130,3 +131,39 @@ def generate_my_title(current_user):
         data={"month": int(month), "year": int(year), "title": title},
         message="Título sorteado."
     )
+
+@me_bp.route('/account', methods=['GET'])
+@require_auth
+def get_account(current_user):
+    """Nome de exibição e o que a tela pede para excluir a conta."""
+    return success_response(
+        data=AccountOutput.model_validate(current_user).model_dump(mode='json'),
+        message="Conta recuperada."
+    )
+
+@me_bp.route('/account', methods=['PATCH'])
+@require_auth
+def update_account(current_user):
+    """Payload: {"custom_display_name": "Nome"}; vazio ou null volta a usar o nome do Spotify."""
+    payload = AccountUpdate.model_validate(request.json)
+    account = AccountService.update_display_name(current_user, payload.custom_display_name)
+    return success_response(data=account.model_dump(mode='json'), message="Nome salvo.")
+
+@me_bp.route('/account/export', methods=['GET'])
+@require_auth
+@limiter.limit("10 per hour")
+def export_account(current_user):
+    """Tudo o que o usuário guardou no Escutas, para baixar em JSON."""
+    return success_response(data=AccountService.export_data(current_user), message="Dados exportados.")
+
+@me_bp.route('/account', methods=['DELETE'])
+@require_auth
+@limiter.limit("10 per hour")
+def delete_account(current_user):
+    """
+    Apaga a conta e tudo o que é dela, sem volta.
+    Payload: {"confirmation": "nome exibido"}, ou o spotify_id se a conta não tem nome.
+    """
+    payload = AccountDelete.model_validate(request.json)
+    AccountService.delete_account(current_user, payload.confirmation)
+    return success_response(message="Conta excluída.")

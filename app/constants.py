@@ -74,6 +74,9 @@ USER_RANKS = {
     }
 }
 
+# Tamanho da coluna users.custom_display_name
+DISPLAY_NAME_MAX_LENGTH = 50
+
 # Tamanho da coluna monthly_meta.title
 MONTH_TITLE_MAX_LENGTH = 30
 

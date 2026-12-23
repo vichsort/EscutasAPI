@@ -1,7 +1,9 @@
 from app.extensions import db
 from datetime import datetime, timedelta, timezone
 from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.ext.hybrid import hybrid_property
 import uuid
+from app.constants import DISPLAY_NAME_MAX_LENGTH
 
 class User(db.Model):
     __tablename__ = 'users'
@@ -11,7 +13,10 @@ class User(db.Model):
     # 'account_id' do GET /me (mai/2026): identificador imutável da conta, recomendado
     # pelo Spotify para vincular usuários. Nullable porque usuários antigos só ganham no próximo login.
     spotify_account_id = db.Column(db.String(100), unique=True, nullable=True, index=True)
-    display_name = db.Column(db.String(150))
+    # Nome vindo do Spotify, regravado a cada login. Para exibir, use display_name
+    spotify_display_name = db.Column('display_name', db.String(150))
+    # Nome escolhido nas configurações; nulo usa o do Spotify
+    custom_display_name = db.Column(db.String(DISPLAY_NAME_MAX_LENGTH), nullable=True)
     avatar_url = db.Column(db.String(500), nullable=True)
     created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
     access_token = db.Column(db.Text, nullable=True)
@@ -29,6 +34,25 @@ class User(db.Model):
 
     # Relacionamento: Um usuário tem muitas avaliações de álbuns
     reviews = db.relationship('AlbumReview', backref='user', lazy=True)
+
+    @hybrid_property
+    def display_name(self):
+        """Nome a exibir, na instância e nas consultas (User.display_name): o escolhido ou o do Spotify."""
+        return self.custom_display_name or self.spotify_display_name
+
+    @display_name.inplace.setter
+    def _display_name_setter(self, value):
+        self.spotify_display_name = value
+
+    @display_name.inplace.expression
+    @classmethod
+    def _display_name_expression(cls):
+        return db.func.coalesce(cls.custom_display_name, cls.spotify_display_name)
+
+    @property
+    def delete_confirmation(self):
+        """O que a pessoa digita para excluir a conta. Espaços seguidos viram um, como a tela mostra."""
+        return ' '.join((self.display_name or '').split()) or self.spotify_id
 
     @property
     def live_streak(self):
