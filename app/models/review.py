@@ -17,6 +17,8 @@ class AlbumReview(db.Model):
     artist_name = db.Column(db.String(255), nullable=False)
     cover_url = db.Column(db.String(500), nullable=True)
     is_private = db.Column(db.Boolean, default=False)
+    # 'numeric' ou 'legacy': só muda como o front mostra as notas, que são sempre numéricas
+    rating_mode = db.Column(db.String(10), nullable=False, default='numeric', server_default='numeric')
     artist_genres = db.Column(db.JSON, nullable=True, default=list)
     
     # Conteúdo da Review
@@ -42,6 +44,13 @@ class AlbumReview(db.Model):
         db.Index('idx_reviews_user_date', 'user_id', 'created_at'),
         db.Index('idx_reviews_spotify_album', 'spotify_album_id'),
     )
+
+    @property
+    def total_duration_ms(self):
+        """Duração do álbum pelas faixas sincronizadas do Spotify; None se o álbum não está no banco."""
+        from app.models.album_track import AlbumTrack
+        return db.session.query(db.func.sum(AlbumTrack.duration_ms))\
+            .filter(AlbumTrack.album_spotify_id == self.spotify_album_id).scalar()
 
     def update_stats(self):
         """Recalcula a média e o Tier baseada APENAS nas faixas válidas."""

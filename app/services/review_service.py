@@ -48,6 +48,7 @@ class ReviewService:
             review_text=payload.get('review_text'),
             created_at=final_created_at,
             is_private=payload.get('is_private', False),
+            rating_mode=payload.get('rating_mode', 'numeric'),
             artist_genres=final_genres,
             artist_spotify_id=artist_spotify_id
         )
@@ -132,6 +133,9 @@ class ReviewService:
             
         if 'is_private' in payload:
             review.is_private = payload['is_private']
+
+        if 'rating_mode' in payload:
+            review.rating_mode = payload['rating_mode']
 
         # Atualiza as faixas se foram enviadas
         if tracks_data:

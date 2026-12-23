@@ -4,6 +4,9 @@ from datetime import datetime, timezone
 from app.serialization import UtcDatetime
 from app.utils.date_util import brasilia_day_to_utc
 
+# Como as notas foram dadas; o valor gravado é numérico nos dois modos
+RatingMode = Literal['numeric', 'legacy']
+
 class TrackInput(BaseModel):
     id: Optional[str] = None
     name: str 
@@ -31,6 +34,7 @@ class ReviewCreate(BaseModel):
     listened_date: Optional[datetime] = Field(default_factory=lambda: datetime.now(timezone.utc))
     tracks: List[TrackInput]
     is_private: bool = False
+    rating_mode: RatingMode = 'numeric'
 
     @field_validator('listened_date', mode='before')
     @classmethod
@@ -91,6 +95,8 @@ class ReviewSummary(BaseModel):
 class ReviewFull(ReviewSummary):
     """Para visualização detalhada. Herda tudo acima e adiciona as faixas."""
     tracks: List[TrackOutput]
+    total_duration_ms: Optional[int] = None
+    rating_mode: RatingMode
 
 class TrackUpdate(BaseModel):
     id: str  # O id que o GET da review devolve em cada faixa
@@ -101,6 +107,7 @@ class ReviewUpdate(BaseModel):
     review_text: Optional[str] = None
     is_private: Optional[bool] = None
     tracks: Optional[List[TrackUpdate]] = None
+    rating_mode: RatingMode = None  # pode ser omitido, mas não aceita null
 
 class CalendarQuery(BaseModel):
     """Valida os parâmetros da URL para a rota do Calendário"""
