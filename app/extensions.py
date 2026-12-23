@@ -1,3 +1,4 @@
+from sqlalchemy import event
 from flask_sqlalchemy import SQLAlchemy
 from flask_migrate import Migrate
 from flask_limiter import Limiter
@@ -23,9 +24,23 @@ limiter = Limiter(key_func=rate_limit_key)
 cache = Cache()
 jwt = JWTManager()
 
+def _init_db(app):
+    if not app.config['DATABASE_DISABLE_OPTIONS']:
+        db.init_app(app)
+        return
+
+    options = dict(app.config['SQLALCHEMY_ENGINE_OPTIONS'])
+    options['connect_args'] = {k: v for k, v in options.get('connect_args', {}).items() if k != 'options'}
+    app.config['SQLALCHEMY_ENGINE_OPTIONS'] = options
+    db.init_app(app)
+
+    # Por transação, e não por conexão: o PgBouncer pode trocar a conexão do banco entre uma e outra
+    with app.app_context():
+        event.listen(db.engine, 'begin', lambda conn: conn.exec_driver_sql("SET LOCAL timezone TO 'UTC'"))
+
 def register_extensions(app):
     """Inicializa todas as extensões do Flask."""
-    db.init_app(app)
+    _init_db(app)
     migrate.init_app(app, db)
     limiter.init_app(app)
     cache.init_app(app)

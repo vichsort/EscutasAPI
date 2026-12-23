@@ -5,6 +5,12 @@ from sqlalchemy.engine import make_url
 
 load_dotenv()
 
+def _proxy_count():
+    value = os.getenv('TRUSTED_PROXY_COUNT') or '0'
+    if not value.isdecimal():
+        raise RuntimeError('TRUSTED_PROXY_COUNT deve ser um número inteiro, 0 ou maior.')
+    return int(value)
+
 class Config:
     """Configurações Base."""
     JWT_SECRET_KEY = os.getenv('JWT_SECRET_KEY', 'default_dev_key')
@@ -18,6 +24,13 @@ class Config:
         # As colunas não têm fuso: o Postgres grava a hora no fuso da sessão, e a leitura supõe UTC
         'connect_args': {'options': '-c timezone=UTC'},
     }
+    # Para PgBouncer que recusa o parâmetro 'options': ele deixa de ser enviado, e o fuso UTC
+    # passa a ser definido no começo de cada transação (ver app/extensions.py)
+    DATABASE_DISABLE_OPTIONS = os.getenv('DATABASE_DISABLE_OPTIONS', '').strip().lower() in ('1', 'true')
+
+    # Quantos proxies ficam na frente da API. Com 0, o X-Forwarded-For é ignorado. Um número maior
+    # que o real deixa o cliente forjar o próprio IP e fugir do limite de login
+    TRUSTED_PROXY_COUNT = _proxy_count()
 
     # Requested data for Spotify
     # 'user-read-email' saiu: o campo email não é mais retornado em Development Mode (fev/2026)
@@ -76,6 +89,8 @@ class TestingConfig(Config):
     CACHE_TYPE = 'SimpleCache'
     CACHE_THRESHOLD = 1000
     RATELIMIT_STORAGE_URI = 'memory://'
+    TRUSTED_PROXY_COUNT = 0
+    DATABASE_DISABLE_OPTIONS = False
 
 COMO_RODAR_OS_TESTES = (
     'Suba um Postgres descartável e aponte TEST_DATABASE_URL para ele:\n'
