@@ -86,6 +86,16 @@ def test_posts_publicos(api, criar_post):
     assert_contrato(dados, {"items": [POST_NA_LISTA], "total": int, "pages": int})
 
 
+def test_posts_de_um_usuario(api, criar_post, user_mock, como_outro):
+    # UserPosts.vue, na tela /users/:id
+    criar_post(publicar=True)
+
+    dados = dados_da(api.get(
+        f"/api/users/{user_mock.id}/posts", query_string={"page": 1, "per_page": 5}, headers=como_outro))
+
+    assert_contrato(dados, {"items": [POST_NA_LISTA], "total": int, "pages": int})
+
+
 def test_ler_post_publicado(api, criar_post):
     post = criar_post(publicar=True)
 

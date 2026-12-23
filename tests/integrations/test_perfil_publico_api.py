@@ -1,4 +1,6 @@
 """O que o perfil e as reviews mostram a quem não é o dono."""
+from datetime import datetime
+
 import pytest
 from flask_jwt_extended import create_access_token
 from sqlalchemy import event
@@ -105,3 +107,72 @@ def test_feed_busca_os_autores_junto_com_as_reviews(client, test_db):
 
     assert {r["author"]["display_name"] for r in feed} == {f"Pessoa {i}" for i in range(4)}
     assert len(consultas) == 1
+
+
+def test_posts_de_outro_usuario_so_os_publicados(auth_client, test_db, user_mock, como_outro):
+    arquivado = _post(user_mock, 3, "ARCHIVED")
+    test_db.session.add_all([_post(user_mock, 1, "PUBLISHED"), _post(user_mock, 2, "DRAFT"), arquivado])
+    test_db.session.commit()
+
+    dados = auth_client.get(f"/api/users/{user_mock.id}/posts", headers=como_outro).get_json()["data"]
+
+    assert [p["title"] for p in dados["items"]] == ["Post 1"]
+    assert (dados["total"], dados["pages"]) == (1, 1)
+
+
+def test_rascunho_nao_sai_na_lista_do_perfil_nem_para_o_dono(auth_client, test_db, user_mock):
+    # Os rascunhos do dono ficam em /api/blog/my-posts
+    test_db.session.add(_post(user_mock, 1, "DRAFT"))
+    test_db.session.commit()
+
+    assert auth_client.get("/api/users/me/posts").get_json()["data"]["items"] == []
+
+
+def test_posts_do_usuario_nao_misturam_autores(auth_client, test_db, user_mock):
+    outro = User(spotify_id="blogueiro", display_name="Blogueiro")
+    test_db.session.add(outro)
+    test_db.session.flush()
+    test_db.session.add_all([_post(user_mock, 1, "PUBLISHED"), _post(outro, 2, "PUBLISHED")])
+    test_db.session.commit()
+
+    dados = auth_client.get(f"/api/users/{outro.id}/posts").get_json()["data"]
+
+    assert [p["title"] for p in dados["items"]] == ["Post 2"]
+
+
+def test_posts_do_usuario_em_ordem_de_publicacao_e_paginados(auth_client, test_db, user_mock):
+    # Criado primeiro, publicado por último
+    posts = [_post(user_mock, i, "PUBLISHED") for i in range(3)]
+    for i, post in enumerate(posts):
+        post.created_at = datetime(2026, 1, 1 + i)
+        post.published_at = datetime(2026, 2, 10 - i)
+    test_db.session.add_all(posts)
+    test_db.session.commit()
+
+    def pagina(n):
+        rota = f"/api/users/{user_mock.id}/posts?page={n}&per_page=2"
+        dados = auth_client.get(rota).get_json()["data"]
+        return [p["title"] for p in dados["items"]], dados["total"], dados["pages"]
+
+    assert pagina(1) == (["Post 0", "Post 1"], 3, 2)
+    assert pagina(2) == (["Post 2"], 3, 2)
+
+
+def test_posts_do_usuario_exigem_login(client, user_mock):
+    assert client.get(f"/api/users/{user_mock.id}/posts").status_code == 401
+
+
+@pytest.mark.parametrize("termo", ["%%", "__", "   "])
+def test_busca_de_usuarios_nao_lista_todos_com_curinga(auth_client, termo):
+    resposta = auth_client.get("/api/users/search", query_string={"q": termo})
+
+    assert not resposta.get_json().get("data")
+
+
+def test_busca_de_usuarios_em_ordem_alfabetica(auth_client, test_db):
+    test_db.session.add_all([User(spotify_id=f"s{n}", display_name=f"{n} Souza") for n in ("Caio", "Ana", "Bia")])
+    test_db.session.commit()
+
+    dados = auth_client.get("/api/users/search", query_string={"q": "souza"}).get_json()["data"]
+
+    assert [u["display_name"] for u in dados] == ["Ana Souza", "Bia Souza", "Caio Souza"]

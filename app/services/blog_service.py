@@ -128,6 +128,20 @@ class BlogService:
         )
 
     @staticmethod
+    def list_published_by_user(user_id, page=1, per_page=10) -> PaginatedBlogPostResponse:
+        """Posts publicados de um usuário, para o perfil. Rascunho fica de fora até para o dono."""
+        paginacao = BlogPost.query.filter_by(user_id=user_id, status='PUBLISHED')\
+            .order_by(BlogPost.published_at.desc().nulls_last(), BlogPost.id)\
+            .paginate(page=page, per_page=per_page, error_out=False)
+
+        return PaginatedBlogPostResponse(
+            items=[BlogPostList.model_validate(p) for p in paginacao.items],
+            total=paginacao.total,
+            page=paginacao.page,
+            pages=paginacao.pages
+        )
+
+    @staticmethod
     def delete_post(post_id, user_id):
         """Deleta um post (CASCADE deleta as menções junto!)"""
         post = BlogService._get_post_and_verify_author(post_id, user_id)

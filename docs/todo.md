@@ -14,15 +14,6 @@ Só o que falta fazer. O que já foi feito está no histórico do git, na branch
 
 Em ordem sugerida. "Já existe" é código pronto que nenhuma tela usa: comece por ele.
 
-### 1. Perfil público
-
-- [ ] Tela `/users/:id`, com os componentes de `components/me/`. Alguns têm texto fixo do dono ("Meu Perfil", "Seu Calendário").
-- [ ] Platinas de outro usuário: `/me/platinums` só abre as próprias.
-- [ ] Busca de usuários. Já existe: `GET /api/users/search` e `search` em `users_store.js`.
-- [ ] Posts de um usuário: falta a rota na API.
-- [ ] Ligar ao perfil o nome do autor, que já aparece na review e no post.
-- Já existe: as rotas `/api/users/<id>` (perfil, reviews, calendário, platinas, estatísticas e título do mês) aceitam qualquer usuário; o front só as chama com o próprio.
-
 ### 2. Página do álbum
 
 - [ ] Rota `GET /api/albums/<spotify_id>/reviews`, com as públicas, as do próprio usuário e a média da comunidade.

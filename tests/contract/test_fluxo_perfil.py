@@ -5,6 +5,7 @@ import pytest
 
 from app.constants import MONTH_TITLE_PRESETS
 from app.models import AlbumReview
+from app.utils.date_util import now_brasilia
 from tests.contract.contrato import (
     assert_contrato,
     assert_iso_datetime,
@@ -29,6 +30,30 @@ def test_perfil(api, user_mock):
 
 def test_perfil_com_id_que_nao_e_uuid_devolve_404(api):
     assert api.get("/api/users/nao-e-uuid").status_code == 404
+
+
+def test_perfil_de_outro_usuario(api, criar_review, user_mock, como_outro):
+    # ProfileView.vue, PlatinumsView.vue e CalendarView.vue com o id de outra pessoa
+    api.get("/api/artists/art1/discography")  # sem a discografia no banco não há platina
+    criar_review()
+    base = f"/api/users/{user_mock.id}"
+
+    def ler(caminho="", **query):
+        return dados_da(api.get(base + caminho, query_string=query, headers=como_outro))
+
+    hoje = now_brasilia()
+    assert_contrato(ler(), {"id": str, "display_name": str, "review_count": int})
+    assert_contrato(ler("/platinums"), [{
+        "spotify_artist_id": str, "artist_name": str, "artist_image_url": str,
+        "is_platinum": bool, "percentage": assert_numero,
+    }])
+    assert_contrato(ler("/calendar", month=hoje.month, year=hoje.year), {
+        str(hoje.day): [{"album_name": str, "cover_url": str, "average_score": assert_numero}],
+    })
+    assert_contrato(ler("/reviews", page=1, per_page=10), [{
+        "id": str, "album_name": str, "artist_name": str, "cover_url": str,
+        "tier": str, "average_score": assert_numero,
+    }])
 
 
 def test_busca_de_usuarios(api):

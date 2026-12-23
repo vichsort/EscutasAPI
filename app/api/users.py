@@ -2,7 +2,7 @@ from flask import Blueprint, request
 from pydantic import ValidationError
 from app.utils import success_response, require_auth, paginated_response, resolve_target_user 
 from app.models import UserPlatinum
-from app.services import UserService, ReviewService, StatsService, MetaService
+from app.services import BlogService, UserService, ReviewService, StatsService, MetaService
 from app.schemas import PlatinumTrophyOutput, UserStatsOutput
 from app.schemas.review import CalendarQuery, ReviewHistoryQuery
 from app.exceptions import BusinessRuleError, ResourceNotFoundError
@@ -93,6 +93,18 @@ def get_user_platinums(current_user, user_param):
         data=data,
         message=f"Foram encontradas {len(data)} platinas."
     )
+
+@users_bp.route('/<string:user_param>/posts', methods=['GET'])
+@require_auth
+def get_user_posts(current_user, user_param):
+    """Posts publicados do usuário. Os rascunhos do dono ficam em /api/blog/my-posts."""
+    target_id, _ = resolve_target_user(user_param, current_user)
+    page = request.args.get('page', 1, type=int)
+    per_page = request.args.get('per_page', 10, type=int)
+
+    data = BlogService.list_published_by_user(target_id, page, per_page)
+
+    return success_response(data=data.model_dump(mode='json'), message="Posts listados com sucesso.")
 
 @users_bp.route('/<string:user_param>/stats', methods=['GET'])
 @require_auth

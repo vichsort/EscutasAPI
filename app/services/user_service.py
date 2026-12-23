@@ -18,16 +18,18 @@ class UserService:
             
         # Limpa espaços extras
         term = query_str.strip()
+        if not term:
+            return []
         
         # Query Híbrida:
-        # 1. display_name CONTÉM o termo (case insensitive)
+        # 1. display_name CONTÉM o termo (case insensitive; % e _ são texto comum)
         # 2. OU spotify_id É IGUAL ao termo
         users = User.query.filter(
             or_(
-                User.display_name.ilike(f'%{term}%'),
+                User.display_name.icontains(term, autoescape=True),
                 User.spotify_id == term
             )
-        ).limit(20).all()
+        ).order_by(User.display_name, User.id).limit(20).all()
 
         return [UserPublic.model_validate(user) for user in users]
 
