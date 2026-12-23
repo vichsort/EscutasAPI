@@ -5,17 +5,28 @@ from app.utils import optional_viewer_id, success_response, require_auth
 
 blog_bp = Blueprint('blog', __name__, url_prefix='/api/blog')
 
+def _mention_filter(args):
+    """Alvos do filtro de menções, ou None sem filtro. Filtro vazio não vira a lista inteira."""
+    if not any(name in args for name in ('album_id', 'track_id', 'artist_id')):
+        return None
+    return {
+        'album_id': args.get('album_id'),
+        'track_id': args.get('track_id'),
+        'artist_ids': args.getlist('artist_id')
+    }
+
 @blog_bp.route('', methods=['GET'])
 def list_posts():
     """
     Lista os posts publicados.
     Público: Qualquer um pode ver.
+    Com album_id, track_id ou artist_id (que pode se repetir), só os que mencionam um deles.
     """
     page = request.args.get('page', 1, type=int)
     per_page = request.args.get('per_page', 10, type=int)
     
     # O Service já devolve o PaginatedBlogPostResponse (Pydantic)
-    paginated_data = BlogService.list_posts(page, per_page)
+    paginated_data = BlogService.list_posts(page, per_page, mentioning=_mention_filter(request.args))
     
     return success_response(
         data=paginated_data.model_dump(mode='json'),

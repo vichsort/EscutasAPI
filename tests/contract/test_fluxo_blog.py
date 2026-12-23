@@ -193,3 +193,25 @@ def test_edicao_invalida_e_recusada(api, criar_post, alteracao):
     post = criar_post()
 
     assert api.put(f"/api/blog/{post['id']}", json=alteracao).status_code == 400
+
+
+def test_posts_que_mencionam_o_que_esta_tocando(api, criar_post):
+    # useAlbumContext.js: posts que citam o disco, a faixa ou um dos artistas
+    criar_post(publicar=True)
+    criar_post(title="Ainda em rascunho")
+
+    dados = dados_da(api.get("/api/blog?page=1&per_page=3&album_id=alb1&track_id=t1&artist_id=art0&artist_id=art1"))
+
+    assert_contrato(dados, {"items": [POST_DA_COMUNIDADE], "total": int, "pages": int})
+    assert dados["total"] == 1
+
+
+def test_capa_longa_demais_e_recusada(api, criar_post):
+    # post_errors.js traduz este erro. A coluna aceita 500 caracteres, e antes a resposta era 500
+    post = criar_post()
+
+    resposta = api.put(f"/api/blog/{post['id']}", json={"cover_image_url": "https://img/" + "a" * 500})
+
+    assert resposta.status_code == 400
+    erro = resposta.get_json()["errors"][0]
+    assert (erro["loc"], erro["type"]) == (["cover_image_url"], "string_too_long")

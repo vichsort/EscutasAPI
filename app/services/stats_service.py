@@ -1,3 +1,4 @@
+from flask import current_app
 from app.models import User, AlbumReview
 from app.extensions import db
 from app.utils import count_user_reviews, count_user_platinums, calculate_average_score, get_tier_distribution, get_top_artists, get_user_review_dates
@@ -50,18 +51,41 @@ class StatsService:
     def get_platinum_focus(user) -> list:
         """
         Sugere álbuns que faltam para platinar nos artistas favoritos do usuário.
+
+        O que vem do Spotify já fica guardado: os favoritos, por 10 minutos no cache, e a
+        discografia, por Artist.DISCOGRAPHY_SYNC_DAYS no banco. O progresso é lido do banco a cada
+        chamada, para o disco sair da sugestão assim que é avaliado.
         """
         result = []
+        failure = None
 
         top_artists = SpotifyService.get_user_top_artists(user, limit=3)
         for artist in top_artists:
-            progress = ArtistService.get_platinum_progress(user, artist['id'])
+            try:
+                progress = ArtistService.get_platinum_progress(user, artist['id'])
+            except Exception as e:
+                # A falha em um artista não derruba os outros
+                db.session.rollback()
+                current_app.logger.warning(f"[platinum_focus] artista {artist['id']} ficou de fora: {e!r}")
+                failure = e
+                continue
+
             unheard = [a for a in progress['discography'] if not a['is_completed']]
             if unheard:
+                stats = progress['stats']
                 result.append({
+                    "spotify_artist_id": artist['id'],
                     "artist_name": artist['name'],
+                    "artist_image_url": progress['artist']['image_url'],
+                    "total_required": stats['total_required'],
+                    "completed_count": stats['completed_count'],
+                    "percentage": stats['percentage'],
                     "suggested_albums": unheard[:2]
                 })
+
+        # Sem nenhuma sugestão, uma lista vazia diria que não falta nada
+        if failure and not result:
+            raise failure
 
         return result
     

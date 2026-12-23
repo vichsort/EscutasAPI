@@ -85,10 +85,13 @@ def test_me(api):
 
 
 def test_now_playing(api):
-    # NowPlayingCard.vue
+    # NowPlayingCard.vue e NowPlayingMenu.vue
     assert_contrato(dados_da(api.get("/api/me/now-playing")), {
+        "is_playing": bool,
+        "track_id": str,
         "track_name": str,
-        "album": ALBUM_NO_CARD,
+        "album": {**ALBUM_NO_CARD, "spotify_artist_id": str, "artists": ARTISTAS},
+        "artists": [{"id": str, "name": str}],
     })
 
 
@@ -102,6 +105,19 @@ def test_now_playing_sem_musica_devolve_null(api, spotify):
 def test_suggestions(api):
     # HomeView.vue
     assert_contrato(dados_da(api.get("/api/me/suggestions")), [ALBUM_NO_CARD])
+
+
+def test_sugestoes_de_platina(api, spotify):
+    # PlatinumSuggestions.vue
+    spotify.current_user_top_artists.return_value = {"items": [{"id": "art1", "name": "Banda"}]}
+
+    assert_contrato(dados_da(api.get("/api/me/suggestions/platinums")), [{
+        "spotify_artist_id": str,
+        "artist_name": str,
+        "total_required": int,
+        "completed_count": int,
+        "suggested_albums": [{"spotify_album_id": str, "clean_name": str, "cover_url": str}],
+    }])
 
 
 def test_detalhes_do_album(api):

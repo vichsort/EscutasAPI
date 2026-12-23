@@ -159,6 +159,13 @@ class SpotifyService:
         )
 
     @staticmethod
+    def _extract_playback_artists(track) -> list:
+        """Artistas do álbum e da faixa, sem repetir."""
+        artists = (track.get('album') or {}).get('artists', []) + track.get('artists', [])
+        by_id = {a['id']: {'id': a['id'], 'name': a['name']} for a in artists if a.get('id')}
+        return list(by_id.values())
+
+    @staticmethod
     def _load_user(user_id):
         """Recarrega o usuário pelo id (usado pelos métodos cacheados, que só guardam o id na chave)."""
         from app.models.user import User
@@ -189,8 +196,10 @@ class SpotifyService:
 
             return CurrentPlaybackResponse(
                 is_playing=current['is_playing'],
+                track_id=track.get('id'),
                 track_name=track['name'],
-                album=SpotifyService._extract_album_object(track)
+                album=SpotifyService._extract_album_object(track),
+                artists=SpotifyService._extract_playback_artists(track)
             )
             
         except SpotifyException as e:
@@ -274,7 +283,10 @@ class SpotifyService:
     def _get_user_top_artists_cached(user_id: str, limit=5, time_range='short_term'):
         user = SpotifyService._load_user(user_id)
         sp = SpotifyService.get_client(user)
-        results = sp.current_user_top_artists(limit=limit, time_range=time_range)
+        try:
+            results = sp.current_user_top_artists(limit=limit, time_range=time_range)
+        except SpotifyException as e:
+            raise SpotifyAPIError(f"Não foi possível buscar seus artistas mais ouvidos: {e.msg}")
         return results['items']
 
     @staticmethod

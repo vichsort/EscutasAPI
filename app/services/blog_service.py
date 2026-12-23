@@ -1,9 +1,10 @@
 from datetime import datetime, timezone
 from uuid import uuid4
+from sqlalchemy import String, and_, cast, or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import joinedload
 from app.extensions import db
-from app.models import BlogPost, BlogPostMention
+from app.models import AlbumReview, BlogPost, BlogPostMention
 from app.exceptions import ResourceNotFoundError, AuthorizationError
 from app.schemas import PostCreate, PostUpdate, BlogPostDetail, PaginatedBlogPostResponse, BlogPostList
 from app.services.interaction_service import InteractionService
@@ -116,9 +117,37 @@ class BlogService:
             .order_by(BlogPost.published_at.desc().nulls_last(), BlogPost.id)
 
     @staticmethod
-    def list_posts(page=1, per_page=10) -> PaginatedBlogPostResponse:
-        """Posts publicados de todos. Rascunho fica de fora até para o dono."""
-        paginacao = BlogService._published_posts()\
+    def _mentions_any(album_id=None, track_id=None, artist_ids=()):
+        """
+        Condição: o post menciona o álbum, a faixa ou um dos artistas. Mencionar uma faixa ou uma
+        review pública do álbum também é mencionar o álbum.
+        """
+        mention = BlogPostMention
+        targets = [and_(mention.target_type == 'ARTIST', mention.target_id.in_(artist_ids))]
+        if track_id:
+            targets.append(and_(mention.target_type == 'TRACK', mention.target_id == track_id))
+        if album_id:
+            public_reviews = db.session.query(cast(AlbumReview.id, String)).filter(
+                AlbumReview.spotify_album_id == album_id, AlbumReview.is_private == False
+            )
+            targets += [
+                and_(mention.target_type == 'ALBUM', mention.target_id == album_id),
+                and_(mention.target_type == 'TRACK', mention.spotify_album_id == album_id),
+                and_(mention.target_type == 'REVIEW', mention.target_id.in_(public_reviews)),
+            ]
+        return BlogPost.mentions.any(or_(*targets))
+
+    @staticmethod
+    def list_posts(page=1, per_page=10, mentioning: dict = None) -> PaginatedBlogPostResponse:
+        """
+        Posts publicados de todos. Rascunho fica de fora até para o dono.
+        Com `mentioning` (argumentos de _mentions_any), só os que mencionam um dos alvos.
+        """
+        query = BlogService._published_posts()
+        if mentioning is not None:
+            query = query.filter(BlogService._mentions_any(**mentioning))
+
+        paginacao = query\
             .options(joinedload(BlogPost.author))\
             .paginate(page=page, per_page=per_page, error_out=False)
 
