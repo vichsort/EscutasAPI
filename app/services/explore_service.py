@@ -1,5 +1,6 @@
 from datetime import datetime, timedelta, timezone
 from sqlalchemy import func, desc
+from sqlalchemy.orm import joinedload
 from app.extensions import db, cache
 from app.models import AlbumReview, User
 from app.constants import HALL_OF_FAME_MIN_REVIEWS, TRENDING_DAYS_LIMIT
@@ -100,7 +101,8 @@ class ExploreService:
         """
         Retorna as reviews públicas mais recentes feitas por qualquer usuário na plataforma.
         """
-        reviews = AlbumReview.query.filter_by(is_private=False)\
+        reviews = AlbumReview.query.options(joinedload(AlbumReview.user))\
+            .filter_by(is_private=False)\
             .order_by(AlbumReview.created_at.desc())\
             .limit(limit).all()
         

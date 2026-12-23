@@ -1,76 +1,69 @@
 # Escutas: pendências
 
-O que falta fazer. O que já foi feito está no histórico do git, na branch `integracao/correcoes` dos dois repositórios (ainda sem merge no `master`).
+Só o que falta fazer. O que já foi feito está no histórico do git, na branch `integracao/correcoes` dos dois repositórios (ainda sem merge no `master`).
 
 ## Antes de subir para produção
 
-- [x] Testar no navegador com a API ligada: editor do blog (criar, sair, voltar, publicar), menção `@`, calendário e "Ouvindo agora".
-- [ ] Fazer backup do banco antes do `flask db upgrade`: a limpeza do HTML dos posts antigos não tem volta.
 - [ ] Rodar `SHOW timezone` no banco. Se não for UTC, as datas já gravadas precisam de conversão.
 - [ ] Subir a API e o front juntos: o formato das respostas mudou.
 - [ ] Configurar `REDIS_URL` se houver mais de um worker; sem ela, cada processo tem o próprio cache e o próprio limite de requisições.
 - [ ] Configurar `ProxyFix` se a API ficar atrás de proxy; sem ele, todos dividem a mesma cota de login.
 - [ ] Se usar PgBouncer, conferir se ele aceita o parâmetro `options` da conexão (`SQLALCHEMY_ENGINE_OPTIONS`, em `config.py`).
 
-## Funcionalidade que falta
+## Telas que faltam
 
-- [ ] **Ver as avaliações de um álbum** (antigo item 7). Nenhuma rota lista as reviews de um álbum, e a barra lateral dele ainda diz "virão aqui em breve". Sugestão: `GET /api/albums/<spotify_id>/reviews`, com as públicas, as do próprio usuário e a média da comunidade.
+Em ordem sugerida. "Já existe" é código pronto que nenhuma tela usa: comece por ele.
+
+### 1. Perfil público
+
+- [ ] Tela `/users/:id`, com os componentes de `components/me/`. Alguns têm texto fixo do dono ("Meu Perfil", "Seu Calendário").
+- [ ] Platinas de outro usuário: `/me/platinums` só abre as próprias.
+- [ ] Busca de usuários. Já existe: `GET /api/users/search` e `search` em `users_store.js`.
+- [ ] Posts de um usuário: falta a rota na API.
+- [ ] Ligar ao perfil o nome do autor, que já aparece na review e no post.
+- Já existe: as rotas `/api/users/<id>` (perfil, reviews, calendário, platinas, estatísticas e título do mês) aceitam qualquer usuário; o front só as chama com o próprio.
+
+### 2. Página do álbum
+
+- [ ] Rota `GET /api/albums/<spotify_id>/reviews`, com as públicas, as do próprio usuário e a média da comunidade.
+- [ ] Tela do álbum. Hoje um álbum só abre em "criar review", e a barra lateral dessa tela ainda diz "virão aqui em breve".
+
+### 3. Explorar
+
+- [ ] Tela com em alta, hall da fama, feed e top avaliadores. Já existe: `explore_store.js` e as rotas `GET /api/explore/trending`, `/hall-of-fame`, `/feed` e `/top-reviewers`.
+- [ ] Álbuns aclamados que o usuário ainda não avaliou. Já existe só na API: `GET /api/explore/bubble`.
+- [ ] Resolver o nome no menu: "Explorar" hoje é a tela de busca (`/search`).
+
+### 4. Posts públicos
+
+- [ ] Lista de posts da comunidade; `/blog` só mostra os do próprio usuário. Já existe: `GET /api/blog` e `fetchPosts` em `blog_store.js`.
+- [ ] Ordenar a lista pela data de publicação; hoje é pela de criação.
+- [ ] Abrir `/blog` sem login: a tela busca os posts do usuário, recebe 401 e volta para a home.
+
+### 5. Comentários e votos
+
+- [ ] Bloco dentro de review e de post. Já existe: `interaction_store.js` e as rotas `/api/interactions`.
+- [ ] A API precisa dizer qual foi o voto do próprio usuário; hoje só devolve os totais.
+
+### 6. Wrapped
+
+- [ ] Tela para escolher o mês, gerar e abrir o rascunho. Já existe: `wrapped_store.js` e `POST /api/wrapped/generate-monthly`.
+- [ ] Gerar de novo o mesmo mês cria outra playlist e outro rascunho.
+
+## Outras funções prontas sem tela
+
+| Função | API | Front |
+|---|---|---|
+| Sugestões de álbuns para platinar | `GET /api/me/suggestions/platinums` | nada |
+| Criar álbum que não está no Spotify | `POST /api/albums/custom` | nada |
+| Voto de curadoria | `POST /api/albums/<id>/curate` | `submitCuration`, em `albums_store.js` |
+| Progresso de platina de um artista | `GET /api/artists/<id>/progress` | `fetchPlatinumProgress`, em `artists_store.js` |
+| Escrever ou gerar o título do mês | `POST /api/me/monthly-title` e `/generate` | `updateMonthlyTitle` e `generateTitle`, em `me_store.js` |
+| Mostrar o título do mês | `GET /api/users/<id>/monthly-title` | já é buscado ao abrir o perfil, mas não aparece |
+
+Só no front, sem uso: `search_store.js`, `toggleViewMode` em `preferences_store.js`, `components/review/DraftConflictModal.vue`, `components/review/ReviewsList.vue` e `components/ui/BaseCard.vue`.
 
 ## Problemas conhecidos
 
-**Perda de texto no editor do blog**
-- [x] Sair de um post novo sem título perde o texto sem aviso.
-- [x] Sair da edição de um post publicado sem salvar perde o texto sem aviso.
-- [x] Fechar ou recarregar a aba em menos de 1,5 s perde o último trecho.
-
-**Menores**
-- [x] A medalha de platina pode sumir por até 1 h, e voltar com outra data, quando um álbum novo do artista entra no banco (`app/services/artist_service.py`).
-- [x] Filtrar a biblioteca troca também as "Recentes" da barra lateral: as duas usam `currentReviews`.
-- [x] "Ouvindo agora" mantém esse título com a música pausada; a API já manda `is_playing`.
-- [x] As sugestões da home não tiram álbuns já avaliados e ficam 10 minutos em cache.
-- [x] Álbum com mais de um disco: as faixas saem intercaladas (1, 1, 2, 2) e o wrapped pode desempatar errado. Precisa de coluna nova para o número do disco.
-- [x] O HTML dos posts aceita qualquer `class`, então um link pode cobrir a tela inteira (`app/utils/html_util.py`). Não executa script.
 - [ ] O voto de curadoria não recalcula as platinas na hora; resolver quando houver tela para ele.
 - [ ] `VITE_APP_NAME` está no `.env.example` do front, mas nenhum código lê.
-
-## Código pronto que ninguém chama
-
-Levantado em 22/12/2026, comparando as rotas da API com `Escutas/src`. Fica tudo como está; ao criar uma dessas telas, comece pelo que já existe.
-
-**Rotas da API sem nenhuma chamada no front:**
-
-| Rota | O que faz |
-|---|---|
-| `POST /api/albums/custom` | cria um álbum que não está no Spotify |
-| `GET /api/me/suggestions/platinums` | sugere os álbuns que faltam para platinar os artistas favoritos |
-| `GET /api/explore/bubble` | álbuns bem avaliados pela comunidade que o usuário ainda não avaliou |
-
-**Rotas com função pronta no front, mas que nenhuma tela usa:**
-
-| Rota | Função no front (`Escutas/src/stores/`) | O que faz |
-|---|---|---|
-| `GET /api/explore/trending`, `/hall-of-fame`, `/feed`, `/top-reviewers` | `explore_store.js` (inteiro) | página "explorar" |
-| `POST /api/interactions/comment`, `DELETE /api/interactions/comment/<id>`, `GET /api/interactions/<tipo>/<id>/comments` | `interaction_store.js` (inteiro) | comentários |
-| `POST /api/interactions/vote`, `GET /api/interactions/<tipo>/<id>/votes` | `interaction_store.js` (inteiro) | votos |
-| `POST /api/wrapped/generate-monthly` | `wrapped_store.js` (inteiro) | gera o wrapped do mês |
-| `POST /api/me/monthly-title` e `/generate` | `me_store.js`: `updateMonthlyTitle`, `generateTitle` | escreve ou gera o título do mês |
-| `POST /api/albums/<id>/curate` | `albums_store.js`: `submitCuration` | voto de curadoria |
-| `GET /api/artists/<id>/progress` | `artists_store.js`: `fetchPlatinumProgress` | progresso de platina de um artista |
-| `GET /api/users/search` | `users_store.js`: `search` | busca de usuários |
-| `GET /api/blog` | `blog_store.js`: `fetchPosts` | lista de posts públicos |
-
-**Só no front:** `search_store.js` (a menção `@` chama o `searchService` direto), `toggleViewMode` em `preferences_store.js` e os componentes `components/review/DraftConflictModal.vue`, `components/review/ReviewsList.vue` e `components/ui/BaseCard.vue`.
-
-O título do mês (`GET /api/users/<id>/monthly-title`) é buscado ao abrir o perfil, mas nenhuma tela o mostra.
-
-As rotas `/api/users/<id>` são usadas, mas só com o próprio usuário: não há página de perfil público.
-
-## Rodar os testes da API
-
-Eles apagam as tabelas do banco que usam, por isso só rodam com `TEST_DATABASE_URL`, num Postgres descartável:
-
-```bash
-docker run -d --rm --name escutas-test-pg -e POSTGRES_PASSWORD=t -e POSTGRES_DB=escutas_test -p 55432:5432 postgres:16-alpine
-TEST_DATABASE_URL=postgresql://postgres:t@localhost:55432/escutas_test python -m pytest -q
-docker stop escutas-test-pg
-```

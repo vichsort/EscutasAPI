@@ -32,9 +32,10 @@ class UserService:
         return [UserPublic.model_validate(user) for user in users]
 
     @staticmethod
-    def get_user_profile(user_uuid: str) -> Optional[UserProfile]:
+    def get_user_profile(user_uuid: str, request_user_id: Optional[str] = None) -> Optional[UserProfile]:
         """
-        Busca um usuário específico pelo UUID.
+        Busca um usuário específico pelo UUID. Para quem não é o dono, as contagens e os
+        ranks consideram só reviews públicas e posts publicados.
         Retorna um objeto Pydantic UserProfile ou None.
         """
         user = db.session.get(User, user_uuid)
@@ -42,7 +43,16 @@ class UserService:
         if not user:
             return None
             
-        return UserProfile.model_validate(user)
+        profile = UserProfile.model_validate(user)
+        if str(request_user_id) == str(user.id):
+            return profile
+
+        review_count, post_count = user.public_review_count, user.public_blog_post_count
+        return profile.model_copy(update={
+            'review_count': review_count,
+            'blog_post_count': post_count,
+            'ranks': user.ranks_for(review_count, post_count),
+        })
 
     @staticmethod
     def get_user_platinums(user_id) -> list:

@@ -2,6 +2,7 @@ from pydantic import BaseModel, AliasChoices, Field, ConfigDict, UUID4, field_va
 from typing import List, Literal, Optional
 from datetime import datetime, timezone
 from app.serialization import UtcDatetime
+from app.schemas.blog import AuthorSummary
 from app.utils.date_util import brasilia_day_to_utc
 
 # Como as notas foram dadas; o valor gravado é numérico nos dois modos
@@ -81,6 +82,7 @@ class ReviewSummary(BaseModel):
 
     id: UUID4
     user_id: UUID4 
+    author: AuthorSummary = Field(validation_alias='user')
     spotify_album_id: str
     spotify_artist_id: Optional[str] = Field(None, validation_alias='artist_spotify_id')
     album_name: str

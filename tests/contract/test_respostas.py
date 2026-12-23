@@ -15,10 +15,14 @@ from tests.contract.contrato import (
     dados_da,
 )
 
-# useReviewDetails.js, DetailsView.vue, ReviewExportCard.vue
+# Os testes usam um usuário com nome e avatar; no Spotify os dois podem ser nulos
+AUTOR = {"id": str, "display_name": str, "avatar_url": str}
+
+# useReviewDetails.js, DetailsView.vue, ReviewHeader.vue, ReviewExportCard.vue
 REVIEW_COMPLETA = {
     "id": str,
     "user_id": str,
+    "author": AUTOR,
     "spotify_album_id": str,
     "spotify_artist_id": str,
     "album_name": str,

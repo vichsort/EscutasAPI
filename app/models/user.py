@@ -42,9 +42,14 @@ class User(db.Model):
 
     @property
     def review_count(self):
-        """Conta o total de reviews do usuário dinamicamente"""
+        """Todas as reviews, inclusive as privadas: só para o próprio dono"""
         from app.models.review import AlbumReview
         return db.session.query(AlbumReview).filter_by(user_id=self.id).count()
+
+    @property
+    def public_review_count(self):
+        from app.models.review import AlbumReview
+        return db.session.query(AlbumReview).filter_by(user_id=self.id, is_private=False).count()
 
     @property
     def platinum_count(self):
@@ -54,9 +59,14 @@ class User(db.Model):
 
     @property
     def blog_post_count(self):
-        """Conta quantos posts o usuário escreveu no blog"""
+        """Todos os posts, inclusive os rascunhos: só para o próprio dono"""
         from app.models.post import BlogPost
         return db.session.query(BlogPost).filter_by(user_id=self.id).count()
+
+    @property
+    def public_blog_post_count(self):
+        from app.models.post import BlogPost
+        return db.session.query(BlogPost).filter_by(user_id=self.id, status='PUBLISHED').count()
 
     @property
     def comment_count(self):
@@ -72,6 +82,10 @@ class User(db.Model):
 
     @property
     def ranks(self):
+        """Ranks/badges com tudo que o usuário fez, inclusive o privado: só para o próprio dono"""
+        return self.ranks_for(self.review_count, self.blog_post_count)
+
+    def ranks_for(self, review_count, post_count):
         """
         Calcula e retorna os ranks/badges do usuário dinamicamente
         com base nas constantes e estatísticas atuais.
@@ -94,11 +108,10 @@ class User(db.Model):
             # Se não atingiu nem o Level 1, retorna o DEFAULT (se existir) ou None
             return levels.get('DEFAULT')
 
-        user_ranks['review'] = get_rank_title('REVIEW', self.review_count)
+        user_ranks['review'] = get_rank_title('REVIEW', review_count)
         user_ranks['platinum'] = get_rank_title('PLATINUM', self.platinum_count)
         user_ranks['streak'] = get_rank_title('STREAK', self.live_streak)
 
-        post_count = getattr(self, 'blog_post_count', 0)
         user_ranks['post'] = get_rank_title('POST', post_count)
         
         comment_count = getattr(self, 'comment_count', 0)

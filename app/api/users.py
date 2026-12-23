@@ -30,9 +30,9 @@ def search_users(current_user):
 @require_auth
 def get_profile(current_user, user_param):
     """Pega dados públicos de um perfil ou do próprio usuário ('me')."""
-    target_id, _ = resolve_target_user(user_param, current_user)
+    target_id, req_user_id = resolve_target_user(user_param, current_user)
     
-    user = UserService.get_user_profile(target_id)
+    user = UserService.get_user_profile(target_id, request_user_id=req_user_id)
     if not user:
         raise ResourceNotFoundError("Usuário")
         

@@ -76,6 +76,7 @@ def test_feed_global(api, criar_review):
     assert_contrato(dados_da(api.get("/api/explore/feed")), [{
         "id": str,
         "user_id": str,
+        "author": {"id": str, "display_name": str, "avatar_url": str},
         "album_name": str,
         "artist_name": str,
         "cover_url": str,
