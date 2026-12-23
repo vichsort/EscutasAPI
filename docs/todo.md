@@ -24,7 +24,7 @@ O que falta fazer. O que já foi feito está no histórico do git, na branch `in
 - [x] Fechar ou recarregar a aba em menos de 1,5 s perde o último trecho.
 
 **Menores**
-- [ ] A medalha de platina pode sumir por até 1 h, e voltar com outra data, quando um álbum novo do artista entra no banco (`app/services/artist_service.py`).
+- [x] A medalha de platina pode sumir por até 1 h, e voltar com outra data, quando um álbum novo do artista entra no banco (`app/services/artist_service.py`).
 - [x] Filtrar a biblioteca troca também as "Recentes" da barra lateral: as duas usam `currentReviews`.
 - [x] "Ouvindo agora" mantém esse título com a música pausada; a API já manda `is_playing`.
 - [ ] As sugestões da home não tiram álbuns já avaliados e ficam 10 minutos em cache.

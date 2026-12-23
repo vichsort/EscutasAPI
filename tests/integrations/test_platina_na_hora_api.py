@@ -168,3 +168,27 @@ def test_lista_faz_o_mesmo_numero_de_consultas_com_mais_trofeus(auth_client, use
         _dar_medalha(test_db, user_mock, f"art{i}")
 
     assert contar() == com_um
+
+
+def test_edicao_nova_no_banco_nao_tira_a_medalha_ao_abrir_o_artista(auth_client, user_mock, test_db, semear):
+    """A página do artista enxerga na hora o álbum que entrou no banco, como a reavaliação da review."""
+    user_mock.token_expires_at = 4102444800  # 01/01/2100: a rota não tenta renovar
+    semear({"alb1": ("Um", True)})
+
+    def abrir_artista():
+        resposta = auth_client.get("/api/artists/art1/discography")
+        assert resposta.status_code == 200
+        return resposta.get_json()["data"]["stats"]
+
+    assert abrir_artista()["is_platinum"] is False
+
+    # Outra edição do mesmo disco, aberta depois da visita à página
+    test_db.session.add(Album(spotify_album_id="alb1_deluxe", name="Um (Deluxe)", clean_name="Um",
+                              artist_name="Banda", artist_spotify_id="art1", release_date="2021-01-01",
+                              is_canonical=False, last_synced_at=datetime.now(timezone.utc)))
+    test_db.session.commit()
+    _criar(auth_client, "alb1_deluxe")
+    conquistada_em = UserPlatinum.query.one().achieved_at
+
+    assert abrir_artista()["is_platinum"] is True
+    assert UserPlatinum.query.one().achieved_at == conquistada_em

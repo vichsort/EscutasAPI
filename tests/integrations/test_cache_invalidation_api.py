@@ -1,4 +1,5 @@
 """Frente A: escreve -> lê -> vê a mudança na hora, e nada de objetos ou falhas no cache."""
+from datetime import datetime, timezone
 from unittest.mock import MagicMock
 
 import pytest
@@ -149,11 +150,20 @@ def test_platina_acompanha_voto_da_curadoria(auth_client, user_mock, discografia
     assert _stats(user_mock)["total_required"] == 1
 
 
-def test_discografia_fica_em_cache_mesmo_com_cliente_novo(user_mock, discografia, mock_spotify):
+def test_segunda_visita_ao_artista_nao_volta_ao_spotify(user_mock, test_db, mock_spotify):
+    """Quem poupa a cota é o prazo gravado no banco (Artist.needs_discography_sync), não um cache."""
+    test_db.session.add(Artist(spotify_artist_id="art1", name="Banda", last_synced_at=datetime.now(timezone.utc)))
+    test_db.session.commit()
+    primeiro, segundo = MagicMock(), MagicMock()
+    primeiro.artist_albums.return_value = {"items": [], "next": None}
+
+    mock_spotify.return_value = primeiro
     _stats(user_mock)
-    mock_spotify.return_value = MagicMock()
+    mock_spotify.return_value = segundo
     _stats(user_mock)
-    assert discografia.call_count == 1
+
+    primeiro.artist_albums.assert_called_once()
+    assert segundo.method_calls == []
 
 
 # --- Catálogo: cliente fora da chave, curadoria fora do cache ---

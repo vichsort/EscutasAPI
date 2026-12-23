@@ -62,9 +62,9 @@ class ArtistService:
         if not artist_id:
             raise ResourceNotFoundError("Artista")
 
-        # Só a discografia (catálogo) vem do cache. Votos da curadoria e reviews do usuário são
-        # lidos do banco a cada chamada, então o progresso nunca fica desatualizado.
-        discography = ArtistService._get_discography_cached(str(user.id), artist_id)
+        # Tudo é lido do banco a cada chamada, como em refresh_platinum_medal: com uma lista de
+        # álbuns antiga, uma apagaria a medalha que a outra acabou de dar.
+        discography = ArtistService._get_discography(str(user.id), artist_id)
         result = ArtistService._build_platinum_progress(user, discography)
 
         ArtistService._handle_platinum_medal(user, artist_id, result)
@@ -72,8 +72,7 @@ class ArtistService:
         return result
 
     @staticmethod
-    @cache.memoize(timeout=3600)
-    def _get_discography_cached(user_id: str, artist_id: str) -> dict:
+    def _get_discography(user_id: str, artist_id: str) -> dict:
         """Artista e álbuns do banco, sincronizados com o Spotify quando necessário."""
         sp = SpotifyService.get_client_by_user_id(user_id)
         try:
