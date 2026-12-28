@@ -237,18 +237,23 @@ class SpotifySyncService:
     @staticmethod
     def _fetch_studio_album_ids(spotify_artist_id: str, sp) -> list:
         """IDs dos álbuns de estúdio do artista (artist_albums com include_groups=album, todas as páginas)."""
-        results = sp.artist_albums(spotify_artist_id, include_groups='album', limit=ARTIST_ALBUMS_PAGE_LIMIT)
-        ids = []
+        return [
+            item['id'] for item in SpotifySyncService.fetch_artist_albums(spotify_artist_id, sp, 'album')
+            if item.get('album_type', 'album') == 'album'
+        ]
+
+    @staticmethod
+    def fetch_artist_albums(spotify_artist_id: str, sp, include_groups: str) -> list:
+        """Lançamentos do artista nos grupos pedidos, resumidos e sem repetir (todas as páginas)."""
+        results = sp.artist_albums(spotify_artist_id, include_groups=include_groups, limit=ARTIST_ALBUMS_PAGE_LIMIT)
+        by_id = {}
         while True:
             for item in results['items']:
-                if item.get('album_type', 'album') != 'album':
-                    continue
-                if item['id'] not in ids:
-                    ids.append(item['id'])
+                by_id.setdefault(item['id'], item)
             if not results.get('next'):
                 break
             results = sp.next(results)
-        return ids
+        return list(by_id.values())
 
     @staticmethod
     def _fetch_albums_batch(album_ids: list, sp) -> list:

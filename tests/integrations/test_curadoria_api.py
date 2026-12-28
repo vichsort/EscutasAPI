@@ -144,7 +144,7 @@ def test_voto_exige_login(client, discos):
 
 def test_medalhas_de_todos_mudam_na_hora_e_a_data_de_quem_fica_nao(auth_client, mock_spotify, discos, pessoa, um_voto_decide):
     discos()
-    pessoa("completa", ["um_deluxe", "dois"], medalha=True)
+    pessoa("completa", ["um", "dois"], medalha=True)
     pessoa("so_um", ["um"])
     pessoa("nada")
 

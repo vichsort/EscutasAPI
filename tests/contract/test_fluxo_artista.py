@@ -39,6 +39,20 @@ def test_pagina_do_artista(api):
     })
 
 
+def test_toda_a_discografia(api):
+    # ArtistDiscographyView.vue e DiscographyGrid.vue
+    assert_contrato(dados_da(api.get("/api/artists/art1/discography/full")), {
+        "artist": {"name": str},
+        "discography": [{
+            "spotify_album_id": str,
+            "name": str,
+            "cover_url": str,
+            "is_completed": bool,
+            "is_canonical": bool,
+        }],
+    })
+
+
 def test_platinas(api, criar_review):
     # PlatinumArtistCard.vue
     criar_review()
