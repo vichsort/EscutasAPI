@@ -6,6 +6,7 @@ from .blog_service import BlogService
 from .compatibility_service import CompatibilityService
 from .curation_service import CurationService
 from .custom_album_service import CustomAlbumService
+from .duel_service import DuelService
 from .explore_service import ExploreService
 from .interaction_service import InteractionService
 from .meta_service import MetaService
@@ -26,6 +27,7 @@ __all__ = [
     'CompatibilityService',
     'CurationService',
     'CustomAlbumService',
+    'DuelService',
     'ExploreService',
     'InteractionService',
     'MetaService',

@@ -93,6 +93,14 @@ class ClosestAlbum(BaseModel):
     my_score: float
     their_score: float
 
+class ScoreDuelRound(BaseModel):
+    """Uma rodada do x1 de notas. O nome e a capa são os da review de quem joga."""
+    album_name: str
+    artist_name: str
+    cover_url: Optional[str] = None
+    my_score: float
+    their_score: float
+
 class CompatibilityOutput(BaseModel):
     percentage: int
     common_albums: int

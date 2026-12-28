@@ -3,7 +3,7 @@ from pydantic import ValidationError
 from app.utils import success_response, require_auth, paginated_response, resolve_target_user 
 from app.extensions import db
 from app.models import User, UserPlatinum
-from app.services import BlogService, CompatibilityService, UserService, ReviewService, StatsService, MetaService
+from app.services import BlogService, CompatibilityService, DuelService, UserService, ReviewService, StatsService, MetaService
 from app.schemas import PlatinumTrophyOutput, UserStatsOutput
 from app.schemas.review import CalendarQuery, ReviewHistoryQuery
 from app.exceptions import BusinessRuleError, ResourceNotFoundError
@@ -129,6 +129,18 @@ def get_compatibility(current_user, user_param):
     result = None if target_id == req_user_id else CompatibilityService.get_compatibility(req_user_id, target_id)
 
     return success_response(data=result.model_dump(mode='json') if result else None)
+
+@users_bp.route('/<string:user_param>/score-duel', methods=['GET'])
+@require_auth
+def get_score_duel(current_user, user_param):
+    """Sorteia uma partida do x1 de notas. Vazia no próprio perfil ou sem álbum em comum."""
+    target_id, req_user_id = resolve_target_user(user_param, current_user)
+    if not db.session.get(User, target_id):
+        raise ResourceNotFoundError("Usuário")
+
+    rounds = [] if target_id == req_user_id else DuelService.get_score_rounds(req_user_id, target_id)
+
+    return success_response(data=[duel_round.model_dump(mode='json') for duel_round in rounds])
 
 @users_bp.route('/<string:user_param>/monthly-title', methods=['GET'])
 @require_auth

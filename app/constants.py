@@ -47,6 +47,9 @@ def calculate_tier(average_score: float) -> str:
 COMPATIBILITY_ZERO_DIFF = 4
 COMPATIBILITY_CLOSE_DIFF = 1
 
+# Máximo de rodadas em uma partida de x1
+DUEL_MAX_ROUNDS = 10
+
 # Sistema de ranks que são atribuidos automaticamente pra um usuário por ter 
 # alcançado um certo número de reviews, platinas, posts, comentários, votos ou 
 # streak. Esses ranks são exibidos no perfil do usuário e servem para reconhecer

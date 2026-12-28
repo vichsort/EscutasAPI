@@ -71,6 +71,17 @@ def test_compatibilidade(api, criar_review, outro_usuario, como_outro):
     assert dados["closest"]["review_id"] == dela["id"]
 
 
+def test_x1_de_notas(api, criar_review, outro_usuario, como_outro):
+    # ScoreDuelView.vue
+    criar_review()
+    criar_review(headers=como_outro)
+
+    assert_contrato(dados_da(api.get(f"/api/users/{outro_usuario.id}/score-duel")), [{
+        "album_name": str, "artist_name": str, "cover_url": str,
+        "my_score": assert_numero, "their_score": assert_numero,
+    }])
+
+
 def test_busca_de_usuarios(api):
     dados = dados_da(api.get("/api/users/search", query_string={"q": "tracie"}))
 
