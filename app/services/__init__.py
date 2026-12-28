@@ -3,6 +3,7 @@ from .album_service import AlbumService
 from .artist_service import ArtistService
 from .auth_service import AuthService
 from .blog_service import BlogService
+from .compatibility_service import CompatibilityService
 from .curation_service import CurationService
 from .custom_album_service import CustomAlbumService
 from .explore_service import ExploreService
@@ -22,6 +23,7 @@ __all__ = [
     'ArtistService',
     'AuthService',
     'BlogService',
+    'CompatibilityService',
     'CurationService',
     'CustomAlbumService',
     'ExploreService',

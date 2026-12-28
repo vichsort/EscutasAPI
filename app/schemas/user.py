@@ -85,6 +85,19 @@ class AccountUpdate(BaseModel):
 class AccountDelete(BaseModel):
     confirmation: str
 
+class ClosestAlbum(BaseModel):
+    """O álbum que une duas pessoas. A review, o nome e a capa são os da outra pessoa."""
+    review_id: UUID4
+    album_name: str
+    cover_url: Optional[str] = None
+    my_score: float
+    their_score: float
+
+class CompatibilityOutput(BaseModel):
+    percentage: int
+    common_albums: int
+    closest: Optional[ClosestAlbum] = None  # nulo se as notas não chegam perto em nenhum álbum
+
 class StatsOverview(BaseModel):
     total_reviews: int
     total_platinums: int

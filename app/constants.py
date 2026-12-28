@@ -42,6 +42,11 @@ def calculate_tier(average_score: float) -> str:
             
     return "C"
 
+# Compatibilidade entre duas pessoas, no perfil: a diferença média das notas que já dá 0%, e a
+# maior diferença em que um álbum ainda pode aparecer como o que une os dois.
+COMPATIBILITY_ZERO_DIFF = 4
+COMPATIBILITY_CLOSE_DIFF = 1
+
 # Sistema de ranks que são atribuidos automaticamente pra um usuário por ter 
 # alcançado um certo número de reviews, platinas, posts, comentários, votos ou 
 # streak. Esses ranks são exibidos no perfil do usuário e servem para reconhecer

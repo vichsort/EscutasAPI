@@ -1,8 +1,9 @@
 from flask import Blueprint, request
 from pydantic import ValidationError
 from app.utils import success_response, require_auth, paginated_response, resolve_target_user 
-from app.models import UserPlatinum
-from app.services import BlogService, UserService, ReviewService, StatsService, MetaService
+from app.extensions import db
+from app.models import User, UserPlatinum
+from app.services import BlogService, CompatibilityService, UserService, ReviewService, StatsService, MetaService
 from app.schemas import PlatinumTrophyOutput, UserStatsOutput
 from app.schemas.review import CalendarQuery, ReviewHistoryQuery
 from app.exceptions import BusinessRuleError, ResourceNotFoundError
@@ -116,6 +117,18 @@ def get_user_stats(current_user, user_param):
     data = UserStatsOutput.model_validate(raw_stats).model_dump(mode='json')
     
     return success_response(data=data, message="Estatísticas calculadas com sucesso.")
+
+@users_bp.route('/<string:user_param>/compatibility', methods=['GET'])
+@require_auth
+def get_compatibility(current_user, user_param):
+    """Compatibilidade entre quem pede e o dono do perfil. Nula no próprio perfil ou sem álbum em comum."""
+    target_id, req_user_id = resolve_target_user(user_param, current_user)
+    if not db.session.get(User, target_id):
+        raise ResourceNotFoundError("Usuário")
+
+    result = None if target_id == req_user_id else CompatibilityService.get_compatibility(req_user_id, target_id)
+
+    return success_response(data=result.model_dump(mode='json') if result else None)
 
 @users_bp.route('/<string:user_param>/monthly-title', methods=['GET'])
 @require_auth
