@@ -62,6 +62,11 @@ def auth_client(client, app, user_mock):
     
     return client
 
+@pytest.fixture
+def um_voto_decide(monkeypatch):
+    """Para testar o efeito da curadoria sem criar vários eleitores. O limite real tem teste próprio."""
+    monkeypatch.setattr('app.services.curation_service.CURATION_THRESHOLD', 1)
+
 @pytest.fixture(scope='function', autouse=True)
 def mock_spotify():
     """

@@ -264,7 +264,9 @@ def test_exportar_tem_limite(api):
     assert status == [200] * 10 + [429]
 
 
-def test_excluir_retira_os_votos_de_curadoria_e_reavalia_as_platinas(api, criar_review, como_outro, outro_usuario):
+def test_excluir_retira_os_votos_de_curadoria_e_reavalia_as_platinas(
+    api, criar_review, como_outro, outro_usuario, um_voto_decide
+):
     # Voto dela tirou o disco da platina; sem ela, ele volta a contar, e a outra pessoa o avaliou
     dados_da(api.get("/api/artists/art1/discography"))
     criar_review(headers=como_outro)

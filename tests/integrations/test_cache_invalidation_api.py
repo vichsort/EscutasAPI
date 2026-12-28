@@ -144,7 +144,7 @@ def test_platina_acompanha_criar_e_apagar_review(auth_client, user_mock, visitan
     assert _stats(user_mock)["is_platinum"] is False
 
 
-def test_platina_acompanha_voto_da_curadoria(auth_client, user_mock, discografia):
+def test_platina_acompanha_voto_da_curadoria(auth_client, user_mock, discografia, um_voto_decide):
     assert _stats(user_mock)["total_required"] == 2
     assert auth_client.post("/api/albums/alb2/curate", json={"is_canonical": False}).status_code == 200
     assert _stats(user_mock)["total_required"] == 1
@@ -175,7 +175,7 @@ def _album_spotify():
     }
 
 
-def test_busca_de_albuns_reusa_cache_e_aplica_voto(auth_client, user_mock, discografia, mock_spotify):
+def test_busca_de_albuns_reusa_cache_e_aplica_voto(auth_client, user_mock, discografia, mock_spotify, um_voto_decide):
     primeiro, segundo = MagicMock(), MagicMock()
     for sp in (primeiro, segundo):
         sp.search.return_value = {"albums": {"items": [_album_spotify()]}}
@@ -189,7 +189,7 @@ def test_busca_de_albuns_reusa_cache_e_aplica_voto(auth_client, user_mock, disco
     segundo.search.assert_not_called()
 
 
-def test_detalhes_do_album_reusam_cache_e_aplicam_voto(auth_client, user_mock, discografia, mock_spotify, monkeypatch):
+def test_detalhes_do_album_reusam_cache_e_aplicam_voto(auth_client, user_mock, discografia, mock_spotify, monkeypatch, um_voto_decide):
     sync = MagicMock(side_effect=lambda album_id, sp=None: Album.query.filter_by(spotify_album_id=album_id).first())
     monkeypatch.setattr(SpotifySyncService, "sync_album", sync)
     Album.query.update({Album.total_tracks: 0})

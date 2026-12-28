@@ -2,7 +2,7 @@ import os
 from flask import Flask
 from flask_cors import CORS
 from werkzeug.middleware.proxy_fix import ProxyFix
-from config import config, validar_banco_de_testes
+from config import config, validar_banco_de_testes, validar_chave_jwt
 from app.extensions import register_extensions
 from app.errors import register_error_handlers
 from app.api import register_blueprints
@@ -18,6 +18,8 @@ def create_app(config_name='default'):
     app = Flask(__name__)
     app.json = IsoJSONProvider(app)
     app.config.from_object(config[config_name])
+    if config_name == 'production':
+        validar_chave_jwt(app.config['JWT_SECRET_KEY'])
     CORS(app, resources={r"/api/*": {"origins": "*"}}, supports_credentials=True)
 
     if app.config['TRUSTED_PROXY_COUNT']:

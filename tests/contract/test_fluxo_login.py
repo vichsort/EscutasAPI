@@ -23,6 +23,16 @@ def test_url_de_login(api, monkeypatch):
     assert resposta.get_json()["url"].startswith("https://accounts.spotify.com/")
 
 
+def test_url_de_login_leva_o_state_do_front(api, monkeypatch):
+    # auth_store.js confere na volta se o state é o que ele gerou
+    monkeypatch.setenv("SPOTIFY_CLIENT_ID", "x")
+    monkeypatch.setenv("SPOTIFY_CLIENT_SECRET", "x")
+
+    resposta = api.get("/api/auth/spotify-url", query_string={"redirect_uri": "https://x/auth/callback", "state": "abc-123"})
+
+    assert "state=abc-123" in resposta.get_json()["url"]
+
+
 def test_callback(client, test_db, monkeypatch):
     oauth = MagicMock()
     oauth.get_access_token.return_value = {

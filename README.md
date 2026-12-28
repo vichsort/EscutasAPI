@@ -27,7 +27,6 @@ Antes de começar, certifique-se de ter instalado:
 
 * [Python 3.11+](https://www.python.org/)
 * [PostgreSQL](https://www.postgresql.org/)
-* [Ngrok](https://ngrok.com/) (Essencial para testar o callback do Spotify)
 * [Redis](https://redis.io/) (Opcional, mas recomendado para performance)
 
 ---
@@ -61,9 +60,8 @@ Para que o login funcione, você precisa criar um app no Spotify:
 1. Acesse o [Spotify Developer Dashboard](https://developer.spotify.com/dashboard/).
 2. Crie um novo App.
 3. Anote o **Client ID** e o **Client Secret**.
-4. Nas configurações do App ("Edit Settings"), adicione a Redirect URI.
-* *Nota:* Se usar Ngrok (recomendado), você atualizará isso no passo 4.
-* Para rodar localmente sem Ngrok: `http://127.0.0.1:5000/api/callback`
+4. Nas configurações do App ("Edit Settings"), adicione a Redirect URI do front: `http://127.0.0.1:5173/auth/callback`.
+5. Em "User Management", adicione o nome e o e-mail do Spotify de cada pessoa que vai usar o app (até 5, além do dono).
 
 
 
@@ -74,8 +72,8 @@ Crie um arquivo `.env` na raiz do projeto (use o `.env.example` como base):
 ```ini
 # --- Configurações do App ---
 FLASK_APP=run.py
-FLASK_ENV=development
-SECRET_KEY="sua-chave-secreta-super-segura"
+FLASK_CONFIG=development
+JWT_SECRET_KEY="uma-chave-aleatoria-com-32-caracteres-ou-mais"
 
 # --- Banco de Dados ---
 # Formato: postgresql://usuario:senha@host:porta/nome_banco
@@ -84,8 +82,8 @@ DATABASE_URL="postgresql://postgres:suasenha@localhost:5432/escutas"
 # --- Spotify Integration ---
 SPOTIFY_CLIENT_ID="cole_seu_client_id_aqui"
 SPOTIFY_CLIENT_SECRET="cole_seu_client_secret_aqui"
-SPOTIFY_REDIRECT_URI="http://127.0.0.1:5000/api/callback" 
-# (OBS: Mude a URI acima se for usar Ngrok, veja passo 4)
+# A mesma VITE_REDIRECT_URL do front
+SPOTIFY_REDIRECT_URI="http://127.0.0.1:5173/auth/callback"
 
 # --- Cache (Opcional) ---
 # Se não definido, usa memória RAM simples
@@ -101,34 +99,6 @@ As duas últimas dependem de onde a API roda:
 
 * **`TRUSTED_PROXY_COUNT`** (padrão `0`): quantos proxies ficam na frente da API. O limite de tentativas de login é por IP; sem isto, atrás de um proxy todos dividem a mesma cota. Use o número exato: com um valor maior que o real, qualquer um forja o próprio IP no `X-Forwarded-For`. Com `0`, esse cabeçalho é ignorado.
 * **`DATABASE_DISABLE_OPTIONS`** (padrão desligado): ligue se o PgBouncer recusar a conexão com `unsupported startup parameter: options`. O fuso UTC, que ia nesse parâmetro, passa a ser definido em cada transação.
-
-### 4. Configurando o Ngrok (Tunelamento)
-
-Como o Spotify precisa acessar sua máquina para devolver o token de login, o Ngrok cria um endereço HTTPS público para seu localhost.
-
-1. Inicie o servidor Flask (em um terminal):
-```bash
-python run.py
-
-```
-
-
-2. Inicie o Ngrok (em outro terminal):
-```bash
-ngrok http 5000
-
-```
-
-
-3. Copie a URL HTTPS gerada pelo Ngrok (ex: `https://a1b2-c3d4.ngrok-free.app`).
-4. **Atualize no `.env`:**
-```ini
-SPOTIFY_REDIRECT_URI="https://a1b2-c3d4.ngrok-free.app/api/callback"
-
-```
-
-
-5. **Atualize no Spotify Dashboard:** Adicione essa mesma URL nas "Redirect URIs" do seu App.
 
 ---
 
@@ -160,14 +130,33 @@ python run.py
 
 ```
 
-O servidor estará rodando em `http://127.0.0.1:5000` (ou na URL do Ngrok).
+O servidor estará rodando em `http://127.0.0.1:5000`.
 
 ### Testando o Fluxo
 
-1. Abra o navegador e acesse: `/api/login`
-2. Você será redirecionado para o Spotify.
-3. Após aceitar, voltará para a API e o Token será salvo no banco.
-4. Teste uma rota autenticada: `/api/spotify/now-playing`
+Rode também o front e clique em "Entrar": o Spotify devolve a pessoa para o front, que termina o login em `/api/auth/callback`.
+
+---
+
+## Publicando no Railway com o Neon
+
+**API** (um serviço, com a pasta deste repositório):
+
+* Start command: `gunicorn "app:create_app('production')" --workers 1 --threads 8 --timeout 120`. O gunicorn usa a `PORT` do Railway.
+* Pre-deploy command: `flask --app run.py db upgrade`
+* Variáveis:
+
+| Variável | Valor |
+|---|---|
+| `DATABASE_URL` | A conexão **direta** do Neon (sem `-pooler` no endereço), que é a indicada para as migrações |
+| `DATABASE_DISABLE_OPTIONS` | `true` |
+| `JWT_SECRET_KEY` | `python -c "import secrets; print(secrets.token_urlsafe(48))"` |
+| `SPOTIFY_CLIENT_ID` e `SPOTIFY_CLIENT_SECRET` | Do painel do Spotify |
+| `SPOTIFY_REDIRECT_URI` | `https://<front>/auth/callback` |
+
+Mantenha um worker só. Com mais de um é preciso definir `REDIS_URL`, para dividirem o cache e os limites de requisição.
+
+**Front** (outro serviço): defina `VITE_API_URL=https://<api>/api` e `VITE_REDIRECT_URL=https://<front>/auth/callback` antes do build, e cadastre a segunda no Spotify. O servidor precisa devolver o `index.html` em qualquer caminho.
 
 ---
 

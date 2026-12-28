@@ -1,4 +1,4 @@
-from flask import Blueprint, request, jsonify
+from flask import Blueprint, current_app, request, jsonify
 from flask_limiter.util import get_remote_address
 from app.extensions import limiter
 from app.services import AuthService, SpotifyService
@@ -10,11 +10,14 @@ auth_bp = Blueprint('auth', __name__, url_prefix='/api/auth')
 
 @auth_bp.route('/spotify-url', methods=['GET'])
 def get_spotify_url():
-    """Gera a URL para o botão do Frontend"""
+    """
+    Gera a URL para o botão do Frontend. O Spotify devolve o `state` na volta, e o front confere
+    se é o mesmo: sem isso, um link pronto faria a pessoa entrar na conta de outra.
+    """
     redirect_uri = request.args.get('redirect_uri', "http://127.0.0.1:5173/auth/callback")
 
     sp_oauth = SpotifyService.get_oauth_object(redirect_uri=redirect_uri)
-    auth_url = sp_oauth.get_authorize_url()
+    auth_url = sp_oauth.get_authorize_url(state=request.args.get('state'))
     
     return jsonify({"url": auth_url})
 
@@ -52,6 +55,6 @@ def callback():
 
     except ValueError as e:
         raise AuthenticationError(str(e))
-    except Exception as e:
-        print(f"Erro Auth: {e}")
+    except Exception:
+        current_app.logger.exception("[auth] falha no login")
         raise AuthenticationError("Falha interna na autenticação.")

@@ -1,11 +1,23 @@
 from flask import Blueprint, request
+from pydantic import ValidationError
 from app.utils import success_response, require_auth, ensure_spotify_token
 from app.extensions import limiter
-from app.schemas import AccountDelete, AccountOutput, AccountUpdate, UserSettingsOutput, UserSettingsUpdate
+from app.schemas import AccountDelete, AccountOutput, AccountUpdate, CalendarQuery, UserSettingsOutput, UserSettingsUpdate
 from app.services import AccountService, SpotifyService, MetaService, StatsService, UserService
 from app.exceptions import BusinessRuleError
 
 me_bp = Blueprint('me', __name__, url_prefix='/api/me')
+
+def _month_payload():
+    """O corpo da requisição e o mês dele, já validado."""
+    payload = request.json
+    if not isinstance(payload, dict):
+        raise BusinessRuleError("Envie um objeto JSON.")
+    try:
+        query = CalendarQuery(month=payload.get('month'), year=payload.get('year'))
+    except ValidationError:
+        raise BusinessRuleError("Parâmetros 'month' e 'year' são obrigatórios e devem ser válidos.")
+    return payload, query.month, query.year
 
 @me_bp.route('', methods=['GET'])
 @require_auth
@@ -90,16 +102,12 @@ def set_monthly_title(current_user):
     Define ou atualiza o título de um mês específico.
     Payload esperado: {"month": 5, "year": 2026, "title": "A Fase do Jazz"}
     """
-    payload = request.json
-    month = payload.get('month')
-    year = payload.get('year')
+    payload, month, year = _month_payload()
     title = payload.get('title')
+    if title is None:
+        raise BusinessRuleError("O parâmetro 'title' é obrigatório no JSON.")
 
-    # Validação crua antes de mandar pro service
-    if not month or not year or title is None:
-        raise BusinessRuleError("Parâmetros 'month', 'year' e 'title' são obrigatórios no JSON.")
-
-    meta = MetaService.set_monthly_title(current_user.id, int(month), int(year), str(title).strip())
+    meta = MetaService.set_monthly_title(current_user.id, month, year, str(title).strip())
     
     return success_response(
         data=meta.to_dict(),
@@ -113,22 +121,17 @@ def generate_my_title(current_user):
     Sorteia uma sugestão de título para o mês, sem gravar: para gravar, POST /monthly-title.
     Payload: {"month": 5, "year": 2026, "previous": "fone e café"}; previous, opcional, é o título a não repetir.
     """
-    payload = request.json or {}
-    month = payload.get('month')
-    year = payload.get('year')
-
-    if not month or not year:
-        raise BusinessRuleError("Mês e ano são necessários.")
+    payload, month, year = _month_payload()
 
     title = MetaService.suggest_monthly_title(
         user_id=current_user.id,
-        month=int(month),
-        year=int(year),
+        month=month,
+        year=year,
         previous=payload.get('previous')
     )
 
     return success_response(
-        data={"month": int(month), "year": int(year), "title": title},
+        data={"month": month, "year": year, "title": title},
         message="Título sorteado."
     )
 

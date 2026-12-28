@@ -5,12 +5,14 @@ APP_NAME = "Escutas"
 # Regras de Curadoria da Comunidade para classificar ou desclassificar um album.
 # Quantos votos líquidos (votos positivos - votos negativos) são necessários 
 # para a comunidade alterar o status de um álbum na Platina.
-CURATION_THRESHOLD = 1
+# O texto de AlbumCuration.vue, no front, cita este número.
+CURATION_THRESHOLD = 2
 
 # Quantidade de avaliações mínima que precisa ser passada (ou igual) para que ele seja 
 # considerado parte do hall da fama representando um album muito valioso em questão
 # da sua avaliação.
-HALL_OF_FAME_MIN_REVIEWS = 3
+# O texto de ExploreView.vue, no front, cita este número.
+HALL_OF_FAME_MIN_REVIEWS = 2
 
 # Quantidade de dias máximo em que um dia pode ser considerado tendência (está em alta). 
 TRENDING_DAYS_LIMIT = 7
@@ -80,6 +82,10 @@ USER_RANKS = {
 
 # Tamanho da coluna users.custom_display_name
 DISPLAY_NAME_MAX_LENGTH = 50
+
+# Limites de texto. O da review é o mesmo de REVIEW_TEXT_MAX_LENGTH, no front; o do post conta o HTML
+REVIEW_TEXT_MAX_LENGTH = 10_000
+POST_CONTENT_MAX_LENGTH = 200_000
 
 # Tamanho da coluna monthly_meta.title
 MONTH_TITLE_MAX_LENGTH = 30

@@ -1,8 +1,10 @@
 # Escutas: pendências
 
-Só o que falta fazer. O que já foi feito está no histórico do git, na branch `integracao/correcoes` dos dois repositórios (ainda sem merge no `master`).
+Só o que falta fazer. O que já foi feito está no histórico do git.
 
 ## Antes de subir para produção
+
+O passo a passo do Railway com o Neon está no README.
 
 - [ ] Rodar `SHOW timezone` no banco. Se não for UTC, as datas já gravadas precisam de conversão.
 - [ ] Subir a API e o front juntos: o formato das respostas mudou.

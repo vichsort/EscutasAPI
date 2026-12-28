@@ -76,7 +76,7 @@ def _medalhas():
     }
 
 
-def test_votar_trocar_e_retirar(auth_client, user_mock, test_db, discos, pessoa):
+def test_votar_trocar_e_retirar(auth_client, user_mock, test_db, discos, pessoa, um_voto_decide):
     discos()
     user_mock.token_expires_at = 4102444800
     test_db.session.commit()
@@ -108,6 +108,19 @@ def test_votar_trocar_e_retirar(auth_client, user_mock, test_db, discos, pessoa)
     assert AlbumCurationVote.query.count() == 0
 
 
+def test_um_voto_so_nao_muda_a_platina_e_dois_iguais_mudam(auth_client, discos, pessoa):
+    discos()
+    pessoa("so_um", ["um"])
+    outra = pessoa("outra")
+
+    assert _votar(auth_client, "dois", False)["is_canonical"] is True
+    assert _medalhas() == {}
+    assert _votar(auth_client, "dois", False, outra)["is_canonical"] is False
+    assert set(_medalhas()) == {"so_um"}
+    assert _votar(auth_client, "dois", True, outra)["is_canonical"] is True
+    assert _medalhas() == {}
+
+
 def test_edicao_que_nao_conta_mostra_que_o_disco_conta(auth_client, discos):
     discos()
 
@@ -129,7 +142,7 @@ def test_voto_exige_login(client, discos):
     assert client.delete("/api/albums/um/curate").status_code == 401
 
 
-def test_medalhas_de_todos_mudam_na_hora_e_a_data_de_quem_fica_nao(auth_client, mock_spotify, discos, pessoa):
+def test_medalhas_de_todos_mudam_na_hora_e_a_data_de_quem_fica_nao(auth_client, mock_spotify, discos, pessoa, um_voto_decide):
     discos()
     pessoa("completa", ["um_deluxe", "dois"], medalha=True)
     pessoa("so_um", ["um"])
@@ -151,7 +164,7 @@ def test_medalhas_de_todos_mudam_na_hora_e_a_data_de_quem_fica_nao(auth_client, 
     mock_spotify.assert_not_called()
 
 
-def test_sem_nenhum_disco_contando_ninguem_tem_medalha(auth_client, discos, pessoa):
+def test_sem_nenhum_disco_contando_ninguem_tem_medalha(auth_client, discos, pessoa, um_voto_decide):
     discos()
     pessoa("completa", ["um", "dois"], medalha=True)
 
@@ -161,7 +174,7 @@ def test_sem_nenhum_disco_contando_ninguem_tem_medalha(auth_client, discos, pess
     assert _medalhas() == {}
 
 
-def test_outro_artista_e_discografia_nao_sincronizada_nao_mudam(auth_client, discos, pessoa):
+def test_outro_artista_e_discografia_nao_sincronizada_nao_mudam(auth_client, discos, pessoa, um_voto_decide):
     discos(sincronizada=False)
     discos("art2", "b_")
     pessoa("antiga", medalha=True)
@@ -183,7 +196,7 @@ def test_falha_nas_medalhas_nao_perde_o_voto(auth_client, discos, monkeypatch):
     assert AlbumCurationVote.query.one().is_canonical is False
 
 
-def test_mesmo_numero_de_consultas_com_mais_gente(auth_client, test_db, discos, pessoa):
+def test_mesmo_numero_de_consultas_com_mais_gente(auth_client, test_db, discos, pessoa, um_voto_decide):
     discos()
 
     def contar(conta):

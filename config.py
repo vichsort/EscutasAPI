@@ -13,7 +13,9 @@ def _proxy_count():
 
 class Config:
     """Configurações Base."""
-    JWT_SECRET_KEY = os.getenv('JWT_SECRET_KEY', 'default_dev_key')
+    # Só para desenvolvimento: em produção a API não sobe com ela (ver validar_chave_jwt)
+    DEFAULT_JWT_SECRET_KEY = 'default_dev_key'
+    JWT_SECRET_KEY = os.getenv('JWT_SECRET_KEY') or DEFAULT_JWT_SECRET_KEY
     SPOTIFY_CLIENT_ID = os.getenv('SPOTIFY_CLIENT_ID')
     SPOTIFY_CLIENT_SECRET = os.getenv('SPOTIFY_CLIENT_SECRET')
     SPOTIFY_REDIRECT_URI = os.getenv('SPOTIFY_REDIRECT_URI')
@@ -21,6 +23,8 @@ class Config:
     SQLALCHEMY_ENGINE_OPTIONS = {
         # Erro do banco vai para o log, e os parâmetros do SQL levam os tokens do Spotify
         'hide_parameters': True,
+        # O banco pode fechar conexões paradas (o Neon hiberna): testa a conexão antes de usar
+        'pool_pre_ping': True,
         # As colunas não têm fuso: o Postgres grava a hora no fuso da sessão, e a leitura supõe UTC
         'connect_args': {'options': '-c timezone=UTC'},
     }
@@ -53,6 +57,9 @@ class Config:
     else:
         CACHE_THRESHOLD = 1000
 
+    # Corpo máximo de uma requisição. O maior conteúdo aceito é o post do blog
+    MAX_CONTENT_LENGTH = 2 * 1024 * 1024
+
     # Cookie handling
     SESSION_COOKIE_HTTPONLY = True
     SESSION_COOKIE_SAMESITE = 'Lax'
@@ -83,6 +90,7 @@ class TestingConfig(Config):
     """Só para o pytest. Não usa nada do banco nem do Redis de desenvolvimento."""
     TESTING = True
     SECRET_KEY = 'test-key-muito-secreta'
+    JWT_SECRET_KEY = 'chave-so-dos-testes-com-mais-de-32-caracteres'
     # Sem fallback para DATABASE_URL: os testes apagam as tabelas
     SQLALCHEMY_DATABASE_URI = os.getenv('TEST_DATABASE_URL')
     # Os testes chamam cache.clear()
@@ -91,6 +99,16 @@ class TestingConfig(Config):
     RATELIMIT_STORAGE_URI = 'memory://'
     TRUSTED_PROXY_COUNT = 0
     DATABASE_DISABLE_OPTIONS = False
+
+JWT_SECRET_MIN_LENGTH = 32
+
+def validar_chave_jwt(chave):
+    """Levanta RuntimeError se a chave não servir para produção: com ela, qualquer um entra em qualquer conta."""
+    if not chave or chave == Config.DEFAULT_JWT_SECRET_KEY or len(chave) < JWT_SECRET_MIN_LENGTH:
+        raise RuntimeError(
+            f'JWT_SECRET_KEY precisa ter pelo menos {JWT_SECRET_MIN_LENGTH} caracteres em produção. '
+            'Para gerar uma: python -c "import secrets; print(secrets.token_urlsafe(48))"'
+        )
 
 COMO_RODAR_OS_TESTES = (
     'Suba um Postgres descartável e aponte TEST_DATABASE_URL para ele:\n'
