@@ -101,6 +101,14 @@ class ScoreDuelRound(BaseModel):
     my_score: float
     their_score: float
 
+class PlatinumDuelRound(BaseModel):
+    """Uma rodada do x1 de platinas: quantos discos do artista cada um já avaliou, do mesmo total."""
+    artist_name: str
+    artist_image_url: Optional[str] = None
+    total_required: int
+    my_completed: int
+    their_completed: int
+
 class CompatibilityOutput(BaseModel):
     percentage: int
     common_albums: int

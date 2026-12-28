@@ -211,24 +211,42 @@ class ArtistService:
         }
 
     @staticmethod
+    def _required_per_artist(artist_ids: list) -> dict:
+        """Os discos que contam para a platina de cada artista, em lote. Artista sem álbum no banco fica fora."""
+        albums_per_artist = {}
+        for album in Album.query.filter(Album.artist_spotify_id.in_(artist_ids)).all():
+            albums_per_artist.setdefault(album.artist_spotify_id, []).append(ArtistService._album_data(album))
+
+        community_overrides = CurationService.get_community_overrides(
+            [a["id"] for albums in albums_per_artist.values() for a in albums]
+        )
+        return {
+            artist_id: ArtistService._required_albums(albums, community_overrides)
+            for artist_id, albums in albums_per_artist.items()
+        }
+
+    @staticmethod
+    def get_required_album_ids(artist_ids: list) -> dict:
+        """IDs de todas as edições que contam para a platina de cada artista."""
+        return {
+            artist_id: {vid for data in required.values() for vid in data["versions"]}
+            for artist_id, required in ArtistService._required_per_artist(artist_ids).items()
+        }
+
+    @staticmethod
     def get_progress_stats(user_id, artist_ids: list) -> dict:
         """
         Progresso do usuário em vários artistas, em lote e só com dados do banco (sem Spotify).
         Mesma regra da página do artista. Artista sem álbum no banco fica fora do resultado.
         """
-        albums_per_artist = {}
-        for album in Album.query.filter(Album.artist_spotify_id.in_(artist_ids)).all():
-            albums_per_artist.setdefault(album.artist_spotify_id, []).append(ArtistService._album_data(album))
-
-        album_ids = [a["id"] for albums in albums_per_artist.values() for a in albums]
-        community_overrides = CurationService.get_community_overrides(album_ids)
-        reviewed_ids = ArtistService._reviewed_album_ids(user_id, album_ids)
+        required_per_artist = ArtistService._required_per_artist(artist_ids)
+        reviewed_ids = ArtistService._reviewed_album_ids(user_id, [
+            vid for required in required_per_artist.values() for data in required.values() for vid in data["versions"]
+        ])
 
         return {
-            artist_id: ArtistService._progress_stats(
-                ArtistService._required_albums(albums, community_overrides), reviewed_ids
-            )
-            for artist_id, albums in albums_per_artist.items()
+            artist_id: ArtistService._progress_stats(required, reviewed_ids)
+            for artist_id, required in required_per_artist.items()
         }
 
     @staticmethod

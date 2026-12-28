@@ -142,6 +142,18 @@ def get_score_duel(current_user, user_param):
 
     return success_response(data=[duel_round.model_dump(mode='json') for duel_round in rounds])
 
+@users_bp.route('/<string:user_param>/platinum-duel', methods=['GET'])
+@require_auth
+def get_platinum_duel(current_user, user_param):
+    """Sorteia uma partida do x1 de platinas. Vazia no próprio perfil ou sem artista em comum."""
+    target_id, req_user_id = resolve_target_user(user_param, current_user)
+    if not db.session.get(User, target_id):
+        raise ResourceNotFoundError("Usuário")
+
+    rounds = [] if target_id == req_user_id else DuelService.get_platinum_rounds(req_user_id, target_id)
+
+    return success_response(data=[duel_round.model_dump(mode='json') for duel_round in rounds])
+
 @users_bp.route('/<string:user_param>/monthly-title', methods=['GET'])
 @require_auth
 def get_monthly_title(current_user, user_param):

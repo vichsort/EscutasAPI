@@ -6,7 +6,7 @@ from .review import TrackInput, AlbumInput, ReviewCreate, TrackOutput, ReviewSum
 from .search import SearchResult
 from .spotify import CurrentPlaybackResponse, SuggestionResponse
 from .tier_playlist import TierPlaylistInput, TierPlaylistOutput, TierPlaylistQuery
-from .user import AccountDelete, AccountOutput, AccountUpdate, ClosestAlbum, CompatibilityOutput, ScoreDuelRound, UserPublic, UserProfile, UserSettings, UserSettingsOutput, UserSettingsUpdate, StatsOverview, TopArtistStat, UserStatsOutput
+from .user import AccountDelete, AccountOutput, AccountUpdate, ClosestAlbum, CompatibilityOutput, PlatinumDuelRound, ScoreDuelRound, UserPublic, UserProfile, UserSettings, UserSettingsOutput, UserSettingsUpdate, StatsOverview, TopArtistStat, UserStatsOutput
 from .wrapped import WrappedInput, WrappedOutput
 
 __all__ = [
@@ -36,6 +36,7 @@ __all__ = [
     'CompatibilityOutput',
     'CurrentPlaybackResponse',
     'CurationVoteInput',
+    'PlatinumDuelRound',
     'PlatinumTrophyOutput',
     'PostCreate',
     'PostUpdate',

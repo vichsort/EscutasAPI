@@ -82,6 +82,18 @@ def test_x1_de_notas(api, criar_review, outro_usuario, como_outro):
     }])
 
 
+def test_x1_de_platinas(api, criar_review, outro_usuario, como_outro):
+    # PlatinumDuelView.vue
+    api.get("/api/artists/art1/discography")  # sem a discografia sincronizada o artista não entra
+    criar_review()
+    criar_review(headers=como_outro)
+
+    assert_contrato(dados_da(api.get(f"/api/users/{outro_usuario.id}/platinum-duel")), [{
+        "artist_name": str, "artist_image_url": str,
+        "total_required": int, "my_completed": int, "their_completed": int,
+    }])
+
+
 def test_busca_de_usuarios(api):
     dados = dados_da(api.get("/api/users/search", query_string={"q": "tracie"}))
 
