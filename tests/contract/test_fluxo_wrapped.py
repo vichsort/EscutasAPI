@@ -52,7 +52,7 @@ def test_calendario_tem_o_que_a_imagem_usa(criar_review, api):
 
 def test_situacoes_da_playlist_que_o_calendario_trata(front_src):
     # Situação nova na API sem texto na tela ficaria sem explicação
-    from app.models.monthly_wrapped import PLAYLIST_STATUSES
+    from app.models.playlist_record import PLAYLIST_STATUSES
 
     codigo = (front_src / "constants" / "wrapped_constants.js").read_text(encoding="utf-8")
 

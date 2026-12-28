@@ -6,7 +6,7 @@ import pytest
 from app.extensions import db, limiter
 from app.models import (
     AlbumCurationVote, AlbumReview, Artist, BlogPost, BlogPostMention, Comment, CustomAlbum, CustomAlbumTrack,
-    MonthlyMeta, MonthlyWrapped, TrackReview, User, UserPlatinum, Vote
+    MonthlyMeta, MonthlyWrapped, TierPlaylist, TrackReview, User, UserPlatinum, Vote
 )
 from app.services import AuthService
 from tests.contract.contrato import assert_contrato, dados_da
@@ -126,6 +126,7 @@ def conta_cheia(api, criar_review, user_mock, outro_usuario, como_outro, test_db
         UserPlatinum(user_id=dela, spotify_artist_id="art1", artist_name="Banda"),
         MonthlyMeta(user_id=dela, month=4, year=2026, title="Fase do Jazz"),
         MonthlyWrapped(user_id=dela, month=4, year=2026, playlist_id="pl", playlist_status="READY"),
+        TierPlaylist(user_id=dela, tier="S", period="2026", name="S", playlist_id="pl2", playlist_status="READY"),
     ])
     test_db.session.commit()
     # A outra pessoa avalia o álbum customizado dela
@@ -155,6 +156,7 @@ def test_exportar_traz_tudo_o_que_e_dela_sem_tokens(api, conta_cheia, user_mock)
         "platinums": [{"artist_name": str}],
         "monthly_titles": [{"title": str}],
         "wrappeds": [{"playlist_url": str}],
+        "tier_playlists": [{"tier": str, "period": str, "name": str, "playlist_url": str}],
         "custom_albums": [{"name": str, "tracks": [{"name": str}]}],
     })
     assert [r["is_private"] for r in dados["reviews"]] == [True]

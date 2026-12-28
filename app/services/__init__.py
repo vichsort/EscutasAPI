@@ -12,6 +12,7 @@ from .review_service import ReviewService
 from .search_service import SearchService
 from .spotify_service import SpotifyService
 from .stats_service import StatsService
+from .tier_playlist_service import TierPlaylistService
 from .user_service import UserService
 from .wrapped_service import WrappedService
 
@@ -30,6 +31,7 @@ __all__ = [
     'SearchService',
     'SpotifyService',
     'StatsService',
+    'TierPlaylistService',
     'UserService',
     'WrappedService'
 ]

@@ -17,7 +17,7 @@ from app.services.explore_service import ExploreService
 from app.services.interaction_service import InteractionService
 from app.utils.cache_util import get_user_cache_version, bump_user_cache_version
 from app.utils import community_average
-from app.utils.date_util import in_brasilia_month, to_brasilia
+from app.utils.date_util import in_brasilia_days, in_brasilia_month, to_brasilia
 
 # Namespace da versão de cache das leituras que mudam quando o usuário escreve uma review
 REVIEWS_CACHE = 'reviews'
@@ -288,6 +288,10 @@ class ReviewService:
             query = query.filter_by(is_private=False)
         elif filters.get('is_private') is not None:
             query = query.filter_by(is_private=filters['is_private'])
+
+        query = query.filter(
+            in_brasilia_days(AlbumReview.created_at, filters.get('start_date'), filters.get('end_date'))
+        )
 
         if filters.get('tier'):
             query = query.filter(AlbumReview.tier == filters['tier'])

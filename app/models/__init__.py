@@ -10,6 +10,7 @@ from .monthly_wrapped import MonthlyWrapped
 from .platinum import UserPlatinum
 from .post import BlogPost, BlogPostMention
 from .review import AlbumReview, TrackReview
+from .tier_playlist import TierPlaylist
 from .user import User
 
 __all__ = [
@@ -28,5 +29,6 @@ __all__ = [
     'BlogPostMention',
     'AlbumReview', 
     'TrackReview', 
+    'TierPlaylist',
     'User'
 ]

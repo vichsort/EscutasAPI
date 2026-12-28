@@ -5,7 +5,7 @@ from app.extensions import db
 from app.exceptions import AuthenticationError, BusinessRuleError
 from app.models import (
     AlbumCurationVote, AlbumReview, BlogPost, BlogPostMention, Comment, CustomAlbum, CustomAlbumTrack,
-    MonthlyMeta, MonthlyWrapped, TrackReview, User, UserPlatinum, Vote
+    MonthlyMeta, MonthlyWrapped, TierPlaylist, TrackReview, User, UserPlatinum, Vote
 )
 from app.schemas import AccountOutput, UserSettings
 from app.serialization import iso_utc
@@ -98,6 +98,10 @@ class AccountService:
                 _fields(wrapped, 'year', 'month', 'playlist_url', 'generated_at')
                 for wrapped in own(MonthlyWrapped, MonthlyWrapped.year, MonthlyWrapped.month)
             ],
+            "tier_playlists": [
+                _fields(playlist, 'tier', 'period', 'name', 'playlist_url', 'generated_at')
+                for playlist in own(TierPlaylist, TierPlaylist.period, TierPlaylist.tier)
+            ],
             "custom_albums": [
                 {
                     **_fields(album, 'spotify_album_id', 'name', 'artist_name', 'cover_url', 'created_at'),
@@ -115,7 +119,7 @@ class AccountService:
     @staticmethod
     def delete_account(user: User, confirmation: str):
         """
-        Apaga a conta e tudo o que é dela em uma transação só. As playlists do Wrapped ficam no
+        Apaga a conta e tudo o que é dela em uma transação só. As playlists criadas ficam no
         Spotify. Review de outra pessoa sobre um álbum customizado dela continua: guarda os próprios
         dados do álbum e não tem chave para ele.
         """
@@ -147,7 +151,7 @@ class AccountService:
         delete(BlogPostMention, BlogPostMention.post_id.in_(ids(BlogPost)))
         delete(CustomAlbumTrack, CustomAlbumTrack.custom_album_id.in_(ids(CustomAlbum)))
         for model in (Vote, Comment, AlbumReview, BlogPost, AlbumCurationVote, UserPlatinum,
-                      MonthlyMeta, MonthlyWrapped, CustomAlbum):
+                      MonthlyMeta, MonthlyWrapped, TierPlaylist, CustomAlbum):
             delete(model, model.user_id == user_id)
         delete(User, User.id == user_id)
 

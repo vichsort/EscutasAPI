@@ -145,5 +145,14 @@ class ReviewHistoryQuery(AlbumReviewsQuery):
     tier: Optional[str] = None
     search: Optional[str] = None
     is_private: Optional[bool] = None  # só tem efeito para o dono
+    # Dias de Brasília, com as duas pontas
+    start_date: Optional[date] = Field(None, ge=date(1900, 1, 1), le=date(2100, 12, 31))
+    end_date: Optional[date] = Field(None, ge=date(1900, 1, 1), le=date(2100, 12, 31))
     sort_by: Literal['created_at', 'average_score'] = 'created_at'
     sort_order: Literal['asc', 'desc'] = 'desc'
+
+    @model_validator(mode='after')
+    def check_dates_in_order(self) -> 'ReviewHistoryQuery':
+        if self.start_date and self.end_date and self.start_date > self.end_date:
+            raise ValueError("O início do período vem depois do fim.")
+        return self
