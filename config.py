@@ -36,6 +36,10 @@ class Config:
     # que o real deixa o cliente forjar o próprio IP e fugir do limite de login
     TRUSTED_PROXY_COUNT = _proxy_count()
 
+    # Para o Railway, que informa o IP de quem chama no X-Real-IP; tem prioridade sobre a opção acima.
+    # Sem um proxy que defina esse cabeçalho, ligar isto deixa o cliente forjar o próprio IP
+    TRUST_X_REAL_IP = os.getenv('TRUST_X_REAL_IP', '').strip().lower() in ('1', 'true')
+
     # Requested data for Spotify
     # 'user-read-email' saiu: o campo email não é mais retornado em Development Mode (fev/2026)
     SPOTIFY_SCOPE = (
@@ -98,6 +102,7 @@ class TestingConfig(Config):
     CACHE_THRESHOLD = 1000
     RATELIMIT_STORAGE_URI = 'memory://'
     TRUSTED_PROXY_COUNT = 0
+    TRUST_X_REAL_IP = False
     DATABASE_DISABLE_OPTIONS = False
 
 JWT_SECRET_MIN_LENGTH = 32

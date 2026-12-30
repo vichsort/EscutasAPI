@@ -7,6 +7,7 @@ from app.extensions import register_extensions
 from app.errors import register_error_handlers
 from app.api import register_blueprints
 from app.serialization import IsoJSONProvider
+from app.real_ip import RealIPMiddleware
 
 def create_app(config_name='default'):
     if config_name is None:
@@ -22,7 +23,9 @@ def create_app(config_name='default'):
         validar_chave_jwt(app.config['JWT_SECRET_KEY'])
     CORS(app, resources={r"/api/*": {"origins": "*"}}, supports_credentials=True)
 
-    if app.config['TRUSTED_PROXY_COUNT']:
+    if app.config['TRUST_X_REAL_IP']:
+        app.wsgi_app = RealIPMiddleware(app.wsgi_app)
+    elif app.config['TRUSTED_PROXY_COUNT']:
         # Só o IP de quem chama: o limite de login conta por ele
         app.wsgi_app = ProxyFix(app.wsgi_app, x_for=app.config['TRUSTED_PROXY_COUNT'], x_proto=0, x_host=0)
 

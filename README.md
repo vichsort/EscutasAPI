@@ -91,13 +91,15 @@ SPOTIFY_REDIRECT_URI="http://127.0.0.1:5173/auth/callback"
 
 # --- Produção (Opcional) ---
 # TRUSTED_PROXY_COUNT=1
+# TRUST_X_REAL_IP=true
 # DATABASE_DISABLE_OPTIONS=true
 
 ```
 
-As duas últimas dependem de onde a API roda:
+As três últimas dependem de onde a API roda:
 
 * **`TRUSTED_PROXY_COUNT`** (padrão `0`): quantos proxies ficam na frente da API. O limite de tentativas de login é por IP; sem isto, atrás de um proxy todos dividem a mesma cota. Use o número exato: com um valor maior que o real, qualquer um forja o próprio IP no `X-Forwarded-For`. Com `0`, esse cabeçalho é ignorado.
+* **`TRUST_X_REAL_IP`** (padrão desligado): usa o `X-Real-IP` como IP de quem chama, no lugar da opção anterior. É a indicada no Railway. Não ligue sem um proxy que defina esse cabeçalho: qualquer um forjaria o próprio IP.
 * **`DATABASE_DISABLE_OPTIONS`** (padrão desligado): ligue se o PgBouncer recusar a conexão com `unsupported startup parameter: options`. O fuso UTC, que ia nesse parâmetro, passa a ser definido em cada transação.
 
 ---
@@ -150,6 +152,7 @@ Rode também o front e clique em "Entrar": o Spotify devolve a pessoa para o fro
 |---|---|
 | `DATABASE_URL` | A conexão **direta** do Neon (sem `-pooler` no endereço), que é a indicada para as migrações |
 | `DATABASE_DISABLE_OPTIONS` | `true` |
+| `TRUST_X_REAL_IP` | `true` |
 | `JWT_SECRET_KEY` | `python -c "import secrets; print(secrets.token_urlsafe(48))"` |
 | `SPOTIFY_CLIENT_ID` e `SPOTIFY_CLIENT_SECRET` | Do painel do Spotify |
 | `SPOTIFY_REDIRECT_URI` | `https://<front>/auth/callback` |
