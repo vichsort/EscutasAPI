@@ -1,4 +1,4 @@
-from flask import jsonify
+from flask import current_app, jsonify
 
 def success_response(data=None, message="Success", status_code=200):
     """
@@ -54,5 +54,5 @@ def error_response(message, status_code=400, payload=None):
     return jsonify(rv), status_code
 
 def handle_exception(e):
-    print(f"Erro Interno não tratado: {e}")
+    current_app.logger.error("Erro interno não tratado", exc_info=e)
     return jsonify({"status": "error", "message": "Internal Server Error"}), 500

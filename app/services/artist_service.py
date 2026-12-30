@@ -73,6 +73,60 @@ class ArtistService:
         return result
 
     @staticmethod
+    def get_full_discography(user, artist_id: str) -> dict:
+        """
+        Tudo o que o artista lançou (álbuns, singles, EPs, ao vivo e coletâneas), do mais novo para o
+        mais antigo. Cada edição é um item. É canônico exatamente o que conta na página do artista.
+        """
+        user_id = str(user.id)
+        discography = ArtistService._get_discography(user_id, artist_id)
+        required = ArtistService._required_albums(
+            discography["albums"],
+            CurationService.get_community_overrides([a["id"] for a in discography["albums"]])
+        )
+        canonical_ids = {vid for data in required.values() for vid in data["versions"]}
+
+        releases = {r["id"]: r for r in ArtistService._fetch_releases_cached(user_id, artist_id)}
+        # Um canônico que o Spotify deixou de listar continua na página do artista, então fica aqui também
+        for album in discography["albums"]:
+            if album["id"] in canonical_ids:
+                releases.setdefault(album["id"], album)
+
+        reviewed_ids = ArtistService._reviewed_album_ids(user.id, list(releases))
+        return {
+            "artist": discography["artist"],
+            "discography": [
+                {
+                    "spotify_album_id": release["id"],
+                    "name": release["name"],
+                    "cover_url": release["cover_url"],
+                    "is_canonical": release["id"] in canonical_ids,
+                    "is_completed": release["id"] in reviewed_ids
+                }
+                for release in sorted(releases.values(), key=lambda r: r["release_date"] or "", reverse=True)
+            ]
+        }
+
+    @staticmethod
+    @cache.memoize(timeout=3600)
+    def _fetch_releases_cached(user_id: str, artist_id: str) -> list:
+        """Só o catálogo do Spotify: reviews e votos ficam fora do cache para valerem na hora."""
+        sp = SpotifyService.get_client_by_user_id(user_id)
+        try:
+            items = SpotifySyncService.fetch_artist_albums(artist_id, sp, 'album,single,compilation')
+        except SpotifyException as e:
+            raise SpotifyAPIError(f"Erro ao buscar discografia no Spotify: {e.msg}")
+        return [
+            {
+                "id": item["id"],
+                "name": item["name"],
+                "cover_url": item["images"][0]["url"] if item.get("images") else None,
+                "release_date": item.get("release_date")
+            }
+            for item in items
+        ]
+
+    @staticmethod
     def _get_discography(user_id: str, artist_id: str) -> dict:
         """Artista e álbuns do banco, sincronizados com o Spotify quando necessário."""
         sp = SpotifyService.get_client_by_user_id(user_id)
@@ -99,6 +153,7 @@ class ArtistService:
     def _album_data(album) -> dict:
         return {
             "id": album.spotify_album_id,
+            "name": album.name,
             "clean_name": album.clean_name or clean_album_title(album.name),
             "cover_url": album.cover_url,
             "release_date": album.release_date,
@@ -107,30 +162,26 @@ class ArtistService:
 
     @staticmethod
     def _required_albums(albums: list, community_overrides: dict) -> dict:
-        """Agrupa as edições pelo clean_name e devolve só os discos que contam para a platina."""
-        canonical_discography = {}
+        """
+        Agrupa as edições canônicas pelo clean_name: são os discos que contam para a platina.
+        Um single ou ao vivo de mesmo nome fica de fora, e avaliá-lo não conclui o disco.
+        """
+        required = {}
 
         for album in albums:
+            if not community_overrides.get(album["id"], album["is_canonical"]):
+                continue
             clean_name = album["clean_name"]
-            is_canonical = community_overrides.get(album["id"], album["is_canonical"])
-
-            if clean_name not in canonical_discography:
-                canonical_discography[clean_name] = {
+            if clean_name not in required:
+                required[clean_name] = {
                     "clean_name": clean_name,
                     "cover_url": album["cover_url"],
                     "release_date": album["release_date"],
-                    "is_canonical": is_canonical,
-                    "versions": [album["id"]]
+                    "versions": []
                 }
-            else:
-                canonical_discography[clean_name]["versions"].append(album["id"])
-                if is_canonical:
-                    canonical_discography[clean_name]["is_canonical"] = True
+            required[clean_name]["versions"].append(album["id"])
 
-        return {
-            name: data for name, data in canonical_discography.items()
-            if data["is_canonical"]
-        }
+        return required
 
     @staticmethod
     def _reviewed_album_ids(user_id, album_ids: list) -> set:
@@ -143,7 +194,7 @@ class ArtistService:
 
     @staticmethod
     def _is_completed(data: dict, reviewed_ids: set) -> bool:
-        """Avaliar qualquer edição completa o disco."""
+        """Avaliar qualquer edição canônica completa o disco."""
         return any(vid in reviewed_ids for vid in data["versions"])
 
     @staticmethod
@@ -160,24 +211,42 @@ class ArtistService:
         }
 
     @staticmethod
+    def _required_per_artist(artist_ids: list) -> dict:
+        """Os discos que contam para a platina de cada artista, em lote. Artista sem álbum no banco fica fora."""
+        albums_per_artist = {}
+        for album in Album.query.filter(Album.artist_spotify_id.in_(artist_ids)).all():
+            albums_per_artist.setdefault(album.artist_spotify_id, []).append(ArtistService._album_data(album))
+
+        community_overrides = CurationService.get_community_overrides(
+            [a["id"] for albums in albums_per_artist.values() for a in albums]
+        )
+        return {
+            artist_id: ArtistService._required_albums(albums, community_overrides)
+            for artist_id, albums in albums_per_artist.items()
+        }
+
+    @staticmethod
+    def get_required_album_ids(artist_ids: list) -> dict:
+        """IDs de todas as edições que contam para a platina de cada artista."""
+        return {
+            artist_id: {vid for data in required.values() for vid in data["versions"]}
+            for artist_id, required in ArtistService._required_per_artist(artist_ids).items()
+        }
+
+    @staticmethod
     def get_progress_stats(user_id, artist_ids: list) -> dict:
         """
         Progresso do usuário em vários artistas, em lote e só com dados do banco (sem Spotify).
         Mesma regra da página do artista. Artista sem álbum no banco fica fora do resultado.
         """
-        albums_per_artist = {}
-        for album in Album.query.filter(Album.artist_spotify_id.in_(artist_ids)).all():
-            albums_per_artist.setdefault(album.artist_spotify_id, []).append(ArtistService._album_data(album))
-
-        album_ids = [a["id"] for albums in albums_per_artist.values() for a in albums]
-        community_overrides = CurationService.get_community_overrides(album_ids)
-        reviewed_ids = ArtistService._reviewed_album_ids(user_id, album_ids)
+        required_per_artist = ArtistService._required_per_artist(artist_ids)
+        reviewed_ids = ArtistService._reviewed_album_ids(user_id, [
+            vid for required in required_per_artist.values() for data in required.values() for vid in data["versions"]
+        ])
 
         return {
-            artist_id: ArtistService._progress_stats(
-                ArtistService._required_albums(albums, community_overrides), reviewed_ids
-            )
-            for artist_id, albums in albums_per_artist.items()
+            artist_id: ArtistService._progress_stats(required, reviewed_ids)
+            for artist_id, required in required_per_artist.items()
         }
 
     @staticmethod

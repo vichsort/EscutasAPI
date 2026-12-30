@@ -85,6 +85,35 @@ class AccountUpdate(BaseModel):
 class AccountDelete(BaseModel):
     confirmation: str
 
+class ClosestAlbum(BaseModel):
+    """O álbum que une duas pessoas. A review, o nome e a capa são os da outra pessoa."""
+    review_id: UUID4
+    album_name: str
+    cover_url: Optional[str] = None
+    my_score: float
+    their_score: float
+
+class ScoreDuelRound(BaseModel):
+    """Uma rodada do x1 de notas. O nome e a capa são os da review de quem joga."""
+    album_name: str
+    artist_name: str
+    cover_url: Optional[str] = None
+    my_score: float
+    their_score: float
+
+class PlatinumDuelRound(BaseModel):
+    """Uma rodada do x1 de platinas: quantos discos do artista cada um já avaliou, do mesmo total."""
+    artist_name: str
+    artist_image_url: Optional[str] = None
+    total_required: int
+    my_completed: int
+    their_completed: int
+
+class CompatibilityOutput(BaseModel):
+    percentage: int
+    common_albums: int
+    closest: Optional[ClosestAlbum] = None  # nulo se as notas não chegam perto em nenhum álbum
+
 class StatsOverview(BaseModel):
     total_reviews: int
     total_platinums: int

@@ -363,6 +363,18 @@ class SpotifyService:
             return False
 
     @staticmethod
+    def rename_playlist(user, playlist_id: str, name: str):
+        """Troca o nome de uma playlist do usuário (PUT /playlists/{id})."""
+        sp = SpotifyService.get_client(user)
+
+        try:
+            sp.playlist_change_details(playlist_id, name=name)
+            return True
+        except Exception as e:
+            current_app.logger.error(f"[spotify_playlist] erro ao renomear a playlist={playlist_id}: {repr(e)}")
+            return False
+
+    @staticmethod
     def restore_playlist(user, playlist_id: str):
         """
         Garante que a playlist está na biblioteca do usuário (PUT /me/library). No Spotify, apagar

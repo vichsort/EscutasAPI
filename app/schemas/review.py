@@ -1,6 +1,7 @@
 from pydantic import BaseModel, AliasChoices, Field, ConfigDict, UUID4, field_validator, model_validator
 from typing import List, Literal, Optional
 from datetime import date, datetime, timezone
+from app.constants import REVIEW_TEXT_MAX_LENGTH
 from app.serialization import UtcDatetime
 from app.schemas.album import ArtistRef
 from app.schemas.blog import AuthorSummary
@@ -54,7 +55,7 @@ class AlbumInput(BaseModel):
 
 class ReviewCreate(BaseModel):
     album: AlbumInput
-    review_text: Optional[str] = None
+    review_text: Optional[str] = Field(None, max_length=REVIEW_TEXT_MAX_LENGTH)
     listened_date: Optional[datetime] = Field(default_factory=lambda: datetime.now(timezone.utc))
     tracks: List[TrackInput]
     is_private: bool = False
@@ -114,7 +115,7 @@ class TrackUpdate(BaseModel):
     is_ignored: bool = None  # pode ser omitido, mas não aceita null
 
 class ReviewUpdate(BaseModel):
-    review_text: Optional[str] = None
+    review_text: Optional[str] = Field(None, max_length=REVIEW_TEXT_MAX_LENGTH)
     is_private: Optional[bool] = None
     tracks: Optional[List[TrackUpdate]] = None
     rating_mode: RatingMode = None  # pode ser omitido, mas não aceita null
@@ -144,5 +145,14 @@ class ReviewHistoryQuery(AlbumReviewsQuery):
     tier: Optional[str] = None
     search: Optional[str] = None
     is_private: Optional[bool] = None  # só tem efeito para o dono
+    # Dias de Brasília, com as duas pontas
+    start_date: Optional[date] = Field(None, ge=date(1900, 1, 1), le=date(2100, 12, 31))
+    end_date: Optional[date] = Field(None, ge=date(1900, 1, 1), le=date(2100, 12, 31))
     sort_by: Literal['created_at', 'average_score'] = 'created_at'
     sort_order: Literal['asc', 'desc'] = 'desc'
+
+    @model_validator(mode='after')
+    def check_dates_in_order(self) -> 'ReviewHistoryQuery':
+        if self.start_date and self.end_date and self.start_date > self.end_date:
+            raise ValueError("O início do período vem depois do fim.")
+        return self

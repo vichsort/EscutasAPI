@@ -26,7 +26,8 @@ def ambiente(app):
 
 @pytest.fixture
 def pessoas(test_db):
-    usuarios = [User(spotify_id=f"p{i}", display_name=f"Pessoa {i}") for i in range(HALL_OF_FAME_MIN_REVIEWS)]
+    assert HALL_OF_FAME_MIN_REVIEWS <= 3, "faltaria gente para o álbum entrar no hall"
+    usuarios = [User(spotify_id=f"p{i}", display_name=f"Pessoa {i}") for i in range(3)]
     test_db.session.add_all(usuarios)
     test_db.session.commit()
     return usuarios

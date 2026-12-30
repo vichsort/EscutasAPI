@@ -91,7 +91,7 @@ def test_renovacao_vazia_nao_loga_pedaco_do_refresh_token(user_mock, test_db, mo
     assert "SEGREDO" not in caplog.text
 
 
-def test_erro_do_banco_no_login_nao_loga_os_tokens(client, test_db, monkeypatch, capsys):
+def test_erro_do_banco_no_login_nao_loga_os_tokens(client, test_db, monkeypatch, capsys, caplog):
     oauth = MagicMock()
     oauth.get_access_token.return_value = {
         "access_token": "SEGREDOacesso", "refresh_token": "SEGREDOrefresh", "expires_at": 4102444800,
@@ -104,9 +104,10 @@ def test_erro_do_banco_no_login_nao_loga_os_tokens(client, test_db, monkeypatch,
 
     resposta = client.get("/api/auth/callback?code=abc")
 
-    saida = capsys.readouterr().out
+    saida = capsys.readouterr()
+    saida = caplog.text + saida.out + saida.err
     assert resposta.status_code == 401
-    assert "Erro Auth" in saida
+    assert "falha no login" in saida and "Traceback" in saida
     assert "SEGREDO" not in saida
 
 

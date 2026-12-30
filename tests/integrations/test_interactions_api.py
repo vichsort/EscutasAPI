@@ -100,7 +100,7 @@ def test_interacoes_comentarios_e_votos(app, test_db, user_mock):
         assert contagem_positiva["score"] == 1
 
 
-def test_o_senado_curadoria_da_comunidade(app, test_db, user_mock):
+def test_o_senado_curadoria_da_comunidade(app, test_db, user_mock, um_voto_decide):
     """
     Testa se o voto da comunidade consegue sobreescrever a Inteligência Artificial/Regex
     na hora de decidir se um álbum é canônico ou não.

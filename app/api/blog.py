@@ -1,4 +1,5 @@
 from flask import Blueprint, request
+from app.extensions import limiter
 from app.services import BlogService
 from app.schemas import PostCreate, PostUpdate
 from app.utils import optional_viewer_id, success_response, require_auth
@@ -77,6 +78,7 @@ def get_post(slug):
 
 @blog_bp.route('', methods=['POST'])
 @require_auth
+@limiter.limit("10 per minute")
 def create_post(current_user):
     """
     Cria um novo post (Draft).

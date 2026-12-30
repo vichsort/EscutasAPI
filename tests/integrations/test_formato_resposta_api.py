@@ -144,7 +144,7 @@ def test_album_custom_nao_sincroniza_o_artista(api, spotify, album_id):
     {"is_private": "talvez"},
     {"genre": "rock"},
     {"album_id": "alb1"},
-    {"start_date": "2026-01-01"},
+    {"start_date": "ontem"},
 ])
 def test_parametro_invalido_da_400(api, parametros):
     assert api.get("/api/users/me/reviews", query_string=parametros).status_code == 400

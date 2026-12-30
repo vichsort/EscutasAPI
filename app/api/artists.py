@@ -48,3 +48,15 @@ def get_artist_discography(current_user, artist_id):
         data=data, 
         message="Discografia recuperada com sucesso."
     )
+
+@artists_bp.route('/<string:artist_id>/discography/full', methods=['GET'])
+@require_auth
+@ensure_spotify_token
+def get_artist_full_discography(current_user, artist_id):
+    """
+    Toda a discografia do artista, canônicos ou não, para avaliar também singles, EPs e ao vivo.
+    """
+    return success_response(
+        data=ArtistService.get_full_discography(current_user, artist_id),
+        message="Discografia completa recuperada com sucesso."
+    )

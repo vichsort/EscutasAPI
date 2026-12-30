@@ -15,7 +15,7 @@ interactions_bp = Blueprint('interactions', __name__, url_prefix='/api/interacti
 def create_comment(current_user):
     """Adiciona um comentário a uma Review ou Post."""
     try:
-        data = CommentCreate(**request.json)
+        data = CommentCreate.model_validate(request.json)
     except ValidationError:
         raise BusinessRuleError("Dados inválidos. Verifique se o target_type é 'REVIEW' ou 'POST' e se o content não está vazio.")
 
@@ -62,7 +62,7 @@ def delete_comment(current_user, comment_id):
 def toggle_vote(current_user):
     """Dá Upvote, Downvote ou Remove o voto existente."""
     try:
-        data = VoteCreate(**request.json)
+        data = VoteCreate.model_validate(request.json)
     except ValidationError:
         raise BusinessRuleError("Dados de voto inválidos. Value deve ser 1 ou -1.")
 

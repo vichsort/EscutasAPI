@@ -1,5 +1,6 @@
 """Opções de ambiente para rodar atrás de proxy e de PgBouncer."""
 import pytest
+from flask import request
 from sqlalchemy import text
 
 import config
@@ -40,6 +41,36 @@ def test_desligado_o_ip_forjado_nao_da_cota_nova(novo_app):
     status = [_login(cliente, f"9.9.9.{i}") for i in range(21)]
     assert 429 not in status[:20]
     assert status[20] == 429
+
+
+def _login_real_ip(cliente, ip):
+    return cliente.get("/api/auth/callback", headers={"X-Real-IP": ip} if ip else {}).status_code
+
+
+def test_com_x_real_ip_cada_ip_tem_a_sua_cota_de_login(novo_app):
+    cliente = novo_app(TRUST_X_REAL_IP=True).test_client()
+
+    status = [_login_real_ip(cliente, "1.1.1.1") for _ in range(21)]
+    assert 429 not in status[:20]
+    assert status[20] == 429
+    assert _login_real_ip(cliente, "2.2.2.2") != 429
+
+
+def test_x_real_ip_desligado_e_ignorado(novo_app):
+    cliente = novo_app().test_client()
+
+    status = [_login_real_ip(cliente, f"9.9.9.{i}") for i in range(21)]
+    assert 429 not in status[:20]
+    assert status[20] == 429
+
+
+@pytest.mark.parametrize("valor", [None, "", "nao-e-ip"])
+def test_x_real_ip_ausente_ou_invalido_usa_o_ip_da_conexao(novo_app, valor):
+    novo = novo_app(TRUST_X_REAL_IP=True)
+    novo.add_url_rule("/ip", view_func=lambda: request.remote_addr)
+
+    cabecalhos = {} if valor is None else {"X-Real-IP": valor}
+    assert novo.test_client().get("/ip", headers=cabecalhos).text == "127.0.0.1"
 
 
 @pytest.mark.parametrize("valor, esperado", [(None, 0), ("", 0), ("0", 0), ("2", 2)])

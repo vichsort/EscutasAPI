@@ -1,6 +1,7 @@
 from pydantic import BaseModel, Field, ConfigDict, UUID4, field_validator
 from typing import Optional, List, Literal
 from app.serialization import UtcDatetime
+from app.constants import POST_CONTENT_MAX_LENGTH
 import re
 
 TargetType = Literal['REVIEW', 'ARTIST', 'ALBUM', 'TRACK']
@@ -18,7 +19,7 @@ class MentionResponse(MentionBase):
 
 class PostCreate(BaseModel):
     title: str = Field(..., min_length=5, max_length=255)
-    content: str
+    content: str = Field(..., max_length=POST_CONTENT_MAX_LENGTH)
     summary: Optional[str] = Field(None, max_length=500)
     cover_image_url: Optional[str] = Field(None, max_length=500)
     slug: Optional[str] = Field(None, min_length=5, max_length=255)
@@ -35,7 +36,7 @@ class PostUpdate(BaseModel):
     """Todo campo pode ser omitido, mas title, content e status não aceitam null."""
     title: str = Field(None, min_length=5, max_length=255)
     summary: Optional[str] = Field(None, max_length=500)
-    content: str = None
+    content: str = Field(None, max_length=POST_CONTENT_MAX_LENGTH)
     cover_image_url: Optional[str] = Field(None, max_length=500)
     status: Literal['DRAFT', 'PUBLISHED'] = None
     mentions: Optional[List[MentionBase]] = None

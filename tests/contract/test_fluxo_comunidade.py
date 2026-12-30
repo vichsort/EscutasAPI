@@ -124,7 +124,7 @@ def test_albuns_em_alta(api, criar_review):
 
 
 def test_hall_da_fama(api, criar_review):
-    for _ in range(3):  # HALL_OF_FAME_MIN_REVIEWS
+    for _ in range(2):  # HALL_OF_FAME_MIN_REVIEWS
         criar_review()
 
     assert_contrato(dados_da(api.get("/api/explore/hall-of-fame")), [ALBUM_EM_DESTAQUE])

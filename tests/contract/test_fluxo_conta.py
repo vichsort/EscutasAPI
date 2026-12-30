@@ -6,7 +6,7 @@ import pytest
 from app.extensions import db, limiter
 from app.models import (
     AlbumCurationVote, AlbumReview, Artist, BlogPost, BlogPostMention, Comment, CustomAlbum, CustomAlbumTrack,
-    MonthlyMeta, MonthlyWrapped, TrackReview, User, UserPlatinum, Vote
+    MonthlyMeta, MonthlyWrapped, TierPlaylist, TrackReview, User, UserPlatinum, Vote
 )
 from app.services import AuthService
 from tests.contract.contrato import assert_contrato, dados_da
@@ -126,6 +126,7 @@ def conta_cheia(api, criar_review, user_mock, outro_usuario, como_outro, test_db
         UserPlatinum(user_id=dela, spotify_artist_id="art1", artist_name="Banda"),
         MonthlyMeta(user_id=dela, month=4, year=2026, title="Fase do Jazz"),
         MonthlyWrapped(user_id=dela, month=4, year=2026, playlist_id="pl", playlist_status="READY"),
+        TierPlaylist(user_id=dela, tier="S", period="2026", name="S", playlist_id="pl2", playlist_status="READY"),
     ])
     test_db.session.commit()
     # A outra pessoa avalia o álbum customizado dela
@@ -155,6 +156,7 @@ def test_exportar_traz_tudo_o_que_e_dela_sem_tokens(api, conta_cheia, user_mock)
         "platinums": [{"artist_name": str}],
         "monthly_titles": [{"title": str}],
         "wrappeds": [{"playlist_url": str}],
+        "tier_playlists": [{"tier": str, "period": str, "name": str, "playlist_url": str}],
         "custom_albums": [{"name": str, "tracks": [{"name": str}]}],
     })
     assert [r["is_private"] for r in dados["reviews"]] == [True]
@@ -264,7 +266,9 @@ def test_exportar_tem_limite(api):
     assert status == [200] * 10 + [429]
 
 
-def test_excluir_retira_os_votos_de_curadoria_e_reavalia_as_platinas(api, criar_review, como_outro, outro_usuario):
+def test_excluir_retira_os_votos_de_curadoria_e_reavalia_as_platinas(
+    api, criar_review, como_outro, outro_usuario, um_voto_decide
+):
     # Voto dela tirou o disco da platina; sem ela, ele volta a contar, e a outra pessoa o avaliou
     dados_da(api.get("/api/artists/art1/discography"))
     criar_review(headers=como_outro)

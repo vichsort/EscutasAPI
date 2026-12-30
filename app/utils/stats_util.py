@@ -1,8 +1,9 @@
 from sqlalchemy import Numeric, cast, func, desc
+from sqlalchemy.orm import selectinload
 from app.models import AlbumReview, UserPlatinum
 from app.extensions import db
 from app.constants import TIER_THRESHOLDS
-from app.utils.date_util import brasilia_date, in_brasilia_month
+from app.utils.date_util import brasilia_date, in_brasilia_days, in_brasilia_month
 
 #  - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 #  - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
@@ -156,6 +157,26 @@ def _best_track_ids(reviews: list) -> list:
             track_ids.append(best.spotify_track_id)
 
     return list(dict.fromkeys(track_ids))
+
+def get_tier_track_ids(user_id, tier: str, period, db_session) -> list:
+    """
+    As faixas da playlist de um tier: a melhor de cada álbum, do álbum de maior nota para o de menor.
+    Vale a review mais recente do álbum no período, como na tierlist. As privadas saem antes dessa
+    escolha, como na imagem exportada: a playlist é pública.
+    """
+    reviews = db_session.query(AlbumReview).filter(
+        AlbumReview.user_id == user_id,
+        AlbumReview.is_private == False,
+        in_brasilia_days(AlbumReview.created_at, period.start, period.end)
+    ).options(selectinload(AlbumReview.tracks))\
+        .order_by(AlbumReview.created_at.desc(), AlbumReview.id).all()
+
+    latest = {}
+    for review in reviews:
+        latest.setdefault(review.spotify_album_id, review)
+
+    in_tier = [r for r in latest.values() if r.tier == tier and r.average_score is not None]
+    return _best_track_ids(sorted(in_tier, key=lambda r: -r.average_score))
 
 # nota da comunidade: página do álbum e explorar
 def community_average():

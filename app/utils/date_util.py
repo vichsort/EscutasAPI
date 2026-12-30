@@ -2,9 +2,9 @@
 Fuso do projeto. O banco grava em UTC (colunas DateTime sem fuso), mas o dia e o mês de uma
 review são sempre os de Brasília, para todos os usuários. Toda conversão passa por aqui.
 """
-from datetime import date, datetime, time, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
-from sqlalchemy import Date, and_, cast, func
+from sqlalchemy import Date, and_, cast, func, true
 from app.exceptions import BusinessRuleError
 
 BRASILIA = ZoneInfo('America/Sao_Paulo')
@@ -40,5 +40,17 @@ def in_brasilia_month(column, month: int, year: int):
     except (TypeError, ValueError, OverflowError):
         raise BusinessRuleError("Mês ou ano inválido.")
 
-    start_utc, end_utc = (limit.astimezone(timezone.utc).replace(tzinfo=None) for limit in (start, end))
-    return and_(column >= start_utc, column < end_utc)
+    return and_(column >= _to_utc(start), column < _to_utc(end))
+
+def in_brasilia_days(column, start: date = None, end: date = None):
+    """Filtro SQL: a coluna (em UTC) está entre os dois dias de Brasília, inclusive. Sem ponta, sem limite."""
+    limits = [true()]
+    if start:
+        limits.append(column >= _to_utc(datetime.combine(start, time(), tzinfo=BRASILIA)))
+    if end:
+        limits.append(column < _to_utc(datetime.combine(end + timedelta(days=1), time(), tzinfo=BRASILIA)))
+    return and_(*limits)
+
+def _to_utc(value: datetime) -> datetime:
+    """Como o banco guarda: em UTC, sem fuso."""
+    return value.astimezone(timezone.utc).replace(tzinfo=None)
